@@ -1,0 +1,12 @@
+{
+  "name": "e-monev",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix apps/frontend run dev",
+    "lint": "npm --prefix apps/frontend run lint",
+    "typecheck": "npm --prefix apps/frontend run typecheck",
+    "test": "npm --prefix apps/frontend run test",
+    "build": "npm --prefix apps/frontend run build",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+  }
+}

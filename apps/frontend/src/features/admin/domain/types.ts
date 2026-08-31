@@ -1,0 +1,36 @@
+import type { Role } from "@/features/auth/domain";
+import type { PeriodState } from "@/features/monitoring/domain/types";
+
+export type ActiveStatus = "ACTIVE" | "INACTIVE";
+export type PeriodCycle = "MONTHLY" | "QUARTERLY" | "SEMESTER";
+export type MasterKind = "PROGRAM" | "ACTIVITY" | "SUBACTIVITY" | "INDICATOR" | "UNIT" | "FUNDING_SOURCE";
+export type ImportResourceType = "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES" | "TARGETS" | "INITIAL_BUDGETS";
+
+export interface InstitutionConfig { applicationName: string; agencyName: string; shortName: string; address: string; email: string; phone: string; website: string; helpdesk: string; reportHeader: string; reportFooter: string; version: number; }
+export interface AdminOrganization { id: string; code: string; name: string; label: string; parentId: string | null; status: ActiveStatus; userCount: number; }
+export interface AdminUser { id: string; name: string; email: string; role: Role; scopeIds: string[]; scopeMode: "SELF" | "SELF_AND_DESCENDANTS"; status: ActiveStatus; lastLogin: string | null; }
+export interface FiscalYear { id: string; year: number; startDate: string; endDate: string; active: boolean; }
+export interface AdminPeriod { id: string; fiscalYearId: string; name: string; cycle: PeriodCycle; startDate: string; endDate: string; submissionDeadline: string; state: PeriodState; }
+export interface MasterRecord { id: string; kind: MasterKind; code: string; name: string; parentId?: string; unit?: string; aggregation?: "SUM" | "WEIGHTED_AVERAGE" | "LAST_VALUE" | "NONE"; direction?: "HIGHER_IS_BETTER" | "LOWER_IS_BETTER" | "TARGET_RANGE"; status: ActiveStatus; }
+export interface AdminTarget { id: string; organization: string; indicator: string; horizon: "ANNUAL" | "PERIOD"; period: string | null; dimension: "PERFORMANCE" | "PHYSICAL" | "FINANCIAL"; valueType: "PERIODIC" | "CUMULATIVE" | null; value: number; version: number; }
+export interface BudgetVersion { versionNumber: number; amount: number; effectiveAt: string; reason: string; createdBy: string; createdAt: string; }
+export interface AdminBudget { id: string; organization: string; activity: string; fundingSource: string; versions: BudgetVersion[]; }
+export interface SeverityThreshold { id: string; dimension: "PERFORMANCE" | "PHYSICAL" | "FINANCIAL"; warningGap: number; criticalGap: number; updatedAt: string; }
+export interface ImportRowError { rowNumber: number; field: string; problem: string; expectedCorrection: string; }
+export interface ImportPreviewRow { rowNumber: number; valid: boolean; values: Record<string, string>; errors: ImportRowError[]; }
+export interface ImportJob { id: string; resourceType: ImportResourceType; fileName: string; status: "READY_FOR_PREVIEW" | "IMPORTING" | "COMPLETED" | "FAILED"; totalRows: number; validRows: number; errorRows: number; duplicateRows: number; previewVersion: string; rows: ImportPreviewRow[]; createdAt: string; }
+export interface AuditEvent { id: string; occurredAt: string; actorType: "USER" | "SYSTEM"; actor: string; action: string; entityType: string; entityId: string; organization?: string; previousValue: Record<string, unknown> | null; newValue: Record<string, unknown> | null; reason?: string; requestId: string; }
+
+export interface AdminState {
+  institution: InstitutionConfig;
+  organizations: AdminOrganization[];
+  users: AdminUser[];
+  fiscalYears: FiscalYear[];
+  periods: AdminPeriod[];
+  masterRecords: MasterRecord[];
+  targets: AdminTarget[];
+  budgets: AdminBudget[];
+  thresholds: SeverityThreshold[];
+  imports: ImportJob[];
+  auditEvents: AuditEvent[];
+}

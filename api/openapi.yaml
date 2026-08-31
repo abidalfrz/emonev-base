@@ -1,0 +1,4778 @@
+openapi: 3.1.0
+info:
+  title: Baseline E-Monev API
+  version: 1.0.0
+  summary: REST API contract untuk Baseline Product E-Monev.
+  description: |
+    Kontrak API antara frontend Next.js dan backend Go untuk Baseline E-Monev.
+
+    Baseline menggunakan tiga role: SATKER, PIMPINAN, dan ADMIN. Workflow
+    submission berakhir pada VERIFIED. VERIFIED adalah status final, resmi, dan
+    read-only. Penguncian administratif dilakukan melalui Period CLOSED.
+
+    Nilai decimal dikirim sebagai string agar presisi terjaga. Seluruh timestamp
+    menggunakan RFC 3339 dalam UTC. Authorization dan Organization Scope selalu
+    divalidasi oleh backend.
+  contact:
+    name: E-Monev Development Team
+  license:
+    name: Proprietary
+
+servers:
+  - url: /api/v1
+    description: Current deployment
+  - url: http://localhost:8080/api/v1
+    description: Local development
+
+tags:
+  - name: Authentication
+  - name: Institution
+  - name: Users
+  - name: Organizations
+  - name: Fiscal Years
+  - name: Periods
+  - name: Programs
+  - name: Activities
+  - name: Subactivities
+  - name: Indicators
+  - name: Units of Measure
+  - name: Funding Sources
+  - name: Targets
+  - name: Budgets
+  - name: Monitoring Items
+  - name: Submissions
+  - name: Dashboards
+  - name: Reports
+  - name: Imports
+  - name: Audit
+
+security:
+  - sessionCookie: []
+
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Login menggunakan username/email dan password.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login berhasil dan session cookie dibuat.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Mencabut session aktif.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Logout berhasil.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      summary: Mendapatkan user, role, dan organization scope saat ini.
+      responses:
+        '200':
+          description: Authentication context.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/change-password:
+    post:
+      tags: [Authentication]
+      operationId: changePassword
+      summary: Mengganti password user yang sedang login.
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password berhasil diganti.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      operationId: forgotPassword
+      summary: Memulai proses reset password.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity]
+              properties:
+                identity:
+                  type: string
+                  description: Username atau email.
+      responses:
+        '202':
+          description: Request diterima tanpa mengungkap keberadaan akun.
+
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      summary: Menetapkan password baru menggunakan reset token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword, confirmPassword]
+              properties:
+                token:
+                  type: string
+                newPassword:
+                  type: string
+                  format: password
+                confirmPassword:
+                  type: string
+                  format: password
+      responses:
+        '204':
+          description: Password berhasil di-reset.
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /institution/public-config:
+    get:
+      tags: [Institution]
+      operationId: getPublicInstitutionConfig
+      summary: Mendapatkan branding publik untuk login dan shell aplikasi.
+      security: []
+      responses:
+        '200':
+          description: Konfigurasi publik Institution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstitutionPublicResponse'
+
+  /institution:
+    get:
+      tags: [Institution]
+      operationId: getInstitution
+      summary: Mendapatkan profil satu Institution deployment.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Profil Institution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstitutionResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /institution/profile:
+    put:
+      tags: [Institution]
+      operationId: updateInstitutionProfile
+      summary: Memperbarui profil operasional Institution.
+      x-required-roles: [ADMIN]
+      x-audit-event: INSTITUTION_PROFILE_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstitutionProfileUpdateRequest'
+      responses:
+        '200':
+          description: Profil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstitutionResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /institution/branding:
+    put:
+      tags: [Institution]
+      operationId: updateInstitutionBranding
+      summary: Memperbarui branding dan asset Institution.
+      x-required-roles: [ADMIN]
+      x-audit-event: INSTITUTION_BRANDING_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InstitutionBrandingUpdateRequest'
+      responses:
+        '200':
+          description: Branding diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstitutionResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/roles:
+    get:
+      tags: [Users]
+      operationId: listRoles
+      summary: Mendapatkan tiga role baseline.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Daftar role baseline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleListResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: Mencari dan memfilter user.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/RoleKey'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ActiveStatus'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Daftar user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Membuat user dengan satu role baseline dan organization scope.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: User dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Mendapatkan detail user.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Detail user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Users]
+      operationId: updateUser
+      summary: Memperbarui identitas user.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: User diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/users/{userId}/activate:
+    post:
+      tags: [Users]
+      operationId: activateUser
+      summary: Mengaktifkan user.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: User aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users/{userId}/deactivate:
+    post:
+      tags: [Users]
+      operationId: deactivateUser
+      summary: Menonaktifkan user tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: User nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users/{userId}/reset-password:
+    post:
+      tags: [Users]
+      operationId: adminResetUserPassword
+      summary: Memulai reset password user.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_PASSWORD_RESET_REQUESTED
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Reset password diproses.
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users/{userId}/role:
+    put:
+      tags: [Users]
+      operationId: updateUserRole
+      summary: Mengubah role user ke salah satu dari tiga role baseline.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_ROLE_CHANGED
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRoleUpdateRequest'
+      responses:
+        '200':
+          description: Role diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/users/{userId}/organization-scopes:
+    put:
+      tags: [Users]
+      operationId: updateUserOrganizationScopes
+      summary: Mengganti daftar organization scope user.
+      x-required-roles: [ADMIN]
+      x-audit-event: USER_ORGANIZATION_SCOPES_CHANGED
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserScopesUpdateRequest'
+      responses:
+        '200':
+          description: Scope diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/organizations:
+    get:
+      tags: [Organizations]
+      operationId: listOrganizations
+      summary: Mencari Organization.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: parentId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ActiveStatus'
+      responses:
+        '200':
+          description: Daftar Organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationListResponse'
+    post:
+      tags: [Organizations]
+      operationId: createOrganization
+      summary: Membuat Organization di bawah Institution.
+      x-required-roles: [ADMIN]
+      x-audit-event: ORGANIZATION_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationCreateRequest'
+      responses:
+        '201':
+          description: Organization dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/organizations/tree:
+    get:
+      tags: [Organizations]
+      operationId: getOrganizationTree
+      summary: Mendapatkan hierarchy Organization.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Organization tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationTreeResponse'
+
+  /admin/organizations/{organizationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags: [Organizations]
+      operationId: getOrganization
+      summary: Mendapatkan detail Organization.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Detail Organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Organizations]
+      operationId: updateOrganization
+      summary: Memperbarui Organization dan parent-nya.
+      x-required-roles: [ADMIN]
+      x-audit-event: ORGANIZATION_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationUpdateRequest'
+      responses:
+        '200':
+          description: Organization diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/organizations/{organizationId}/activate:
+    post:
+      tags: [Organizations]
+      operationId: activateOrganization
+      summary: Mengaktifkan Organization.
+      x-required-roles: [ADMIN]
+      x-audit-event: ORGANIZATION_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Organization aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+
+  /admin/organizations/{organizationId}/deactivate:
+    post:
+      tags: [Organizations]
+      operationId: deactivateOrganization
+      summary: Menonaktifkan Organization tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: ORGANIZATION_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Organization nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationResponse'
+
+  /admin/fiscal-years:
+    get:
+      tags: [Fiscal Years]
+      operationId: listFiscalYears
+      summary: Mendapatkan Tahun Anggaran.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Daftar Tahun Anggaran.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FiscalYearListResponse'
+    post:
+      tags: [Fiscal Years]
+      operationId: createFiscalYear
+      summary: Membuat Tahun Anggaran.
+      x-required-roles: [ADMIN]
+      x-audit-event: FISCAL_YEAR_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FiscalYearWriteRequest'
+      responses:
+        '201':
+          description: Tahun Anggaran dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FiscalYearResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/fiscal-years/{fiscalYearId}:
+    put:
+      tags: [Fiscal Years]
+      operationId: updateFiscalYear
+      summary: Memperbarui Tahun Anggaran.
+      x-required-roles: [ADMIN]
+      x-audit-event: FISCAL_YEAR_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FiscalYearWriteRequest'
+      responses:
+        '200':
+          description: Tahun Anggaran diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FiscalYearResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/fiscal-years/{fiscalYearId}/activate:
+    post:
+      tags: [Fiscal Years]
+      operationId: activateFiscalYear
+      summary: Menetapkan Tahun Anggaran aktif.
+      x-required-roles: [ADMIN]
+      x-audit-event: FISCAL_YEAR_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Tahun Anggaran aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FiscalYearResponse'
+
+  /admin/periods:
+    get:
+      tags: [Periods]
+      operationId: listPeriods
+      summary: Mendapatkan periode pelaporan.
+      x-required-roles: [ADMIN]
+      parameters:
+        - name: fiscalYearId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/PeriodState'
+      responses:
+        '200':
+          description: Daftar periode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodListResponse'
+    post:
+      tags: [Periods]
+      operationId: createPeriod
+      summary: Membuat periode pelaporan.
+      x-required-roles: [ADMIN]
+      x-audit-event: PERIOD_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodWriteRequest'
+      responses:
+        '201':
+          description: Periode dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/periods/{periodId}:
+    put:
+      tags: [Periods]
+      operationId: updatePeriod
+      summary: Memperbarui periode sebelum aturan state melarang perubahan.
+      x-required-roles: [ADMIN]
+      x-audit-event: PERIOD_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodWriteRequest'
+      responses:
+        '200':
+          description: Periode diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/periods/{periodId}/open:
+    post:
+      tags: [Periods]
+      operationId: openPeriod
+      summary: Membuka periode untuk mutation pelaporan.
+      x-required-roles: [ADMIN]
+      x-audit-event: PERIOD_OPENED
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Periode Open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/periods/{periodId}/close:
+    post:
+      tags: [Periods]
+      operationId: closePeriod
+      summary: Menutup periode dan menolak seluruh mutation pelaporan.
+      x-required-roles: [ADMIN]
+      x-audit-event: PERIOD_CLOSED
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OptionalReasonRequest'
+      responses:
+        '200':
+          description: Periode Closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/periods/{periodId}/reopen:
+    post:
+      tags: [Periods]
+      operationId: reopenPeriod
+      summary: Membuka kembali periode Closed dengan alasan wajib.
+      x-required-roles: [ADMIN]
+      x-audit-event: PERIOD_REOPENED
+      parameters:
+        - $ref: '#/components/parameters/PeriodId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Periode kembali Open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/programs:
+    get:
+      tags: [Programs]
+      operationId: listPrograms
+      summary: Mencari Program.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ActiveStatus'
+      responses:
+        '200':
+          description: Daftar Program.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramListResponse'
+    post:
+      tags: [Programs]
+      operationId: createProgram
+      summary: Membuat Program.
+      x-required-roles: [ADMIN]
+      x-audit-event: PROGRAM_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramWriteRequest'
+      responses:
+        '201':
+          description: Program dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/programs/{programId}:
+    get:
+      tags: [Programs]
+      operationId: getProgram
+      summary: Mendapatkan detail Program.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ProgramId'
+      responses:
+        '200':
+          description: Detail Program.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Programs]
+      operationId: updateProgram
+      summary: Memperbarui Program.
+      x-required-roles: [ADMIN]
+      x-audit-event: PROGRAM_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/ProgramId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramWriteRequest'
+      responses:
+        '200':
+          description: Program diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/programs/{programId}/activate:
+    post:
+      tags: [Programs]
+      operationId: activateProgram
+      summary: Mengaktifkan Program.
+      x-required-roles: [ADMIN]
+      x-audit-event: PROGRAM_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ProgramId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Program aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+
+  /admin/programs/{programId}/deactivate:
+    post:
+      tags: [Programs]
+      operationId: deactivateProgram
+      summary: Menonaktifkan Program tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: PROGRAM_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ProgramId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Program nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResponse'
+
+  /admin/activities:
+    get:
+      tags: [Activities]
+      operationId: listActivities
+      summary: Mencari Kegiatan.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: programId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Daftar Kegiatan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityListResponse'
+    post:
+      tags: [Activities]
+      operationId: createActivity
+      summary: Membuat Kegiatan di bawah Program.
+      x-required-roles: [ADMIN]
+      x-audit-event: ACTIVITY_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityWriteRequest'
+      responses:
+        '201':
+          description: Kegiatan dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/activities/{activityId}:
+    get:
+      tags: [Activities]
+      operationId: getActivity
+      summary: Mendapatkan detail Kegiatan.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ActivityId'
+      responses:
+        '200':
+          description: Detail Kegiatan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Activities]
+      operationId: updateActivity
+      summary: Memperbarui Kegiatan.
+      x-required-roles: [ADMIN]
+      x-audit-event: ACTIVITY_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/ActivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityWriteRequest'
+      responses:
+        '200':
+          description: Kegiatan diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/activities/{activityId}/activate:
+    post:
+      tags: [Activities]
+      operationId: activateActivity
+      summary: Mengaktifkan Kegiatan.
+      x-required-roles: [ADMIN]
+      x-audit-event: ACTIVITY_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ActivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Kegiatan aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResponse'
+
+  /admin/activities/{activityId}/deactivate:
+    post:
+      tags: [Activities]
+      operationId: deactivateActivity
+      summary: Menonaktifkan Kegiatan tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: ACTIVITY_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ActivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Kegiatan nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityResponse'
+
+  /admin/subactivities:
+    get:
+      tags: [Subactivities]
+      operationId: listSubactivities
+      summary: Mencari Subkegiatan.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: activityId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Daftar Subkegiatan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityListResponse'
+    post:
+      tags: [Subactivities]
+      operationId: createSubactivity
+      summary: Membuat Subkegiatan.
+      x-required-roles: [ADMIN]
+      x-audit-event: SUBACTIVITY_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubactivityWriteRequest'
+      responses:
+        '201':
+          description: Subkegiatan dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/subactivities/{subactivityId}:
+    get:
+      tags: [Subactivities]
+      operationId: getSubactivity
+      summary: Mendapatkan detail Subkegiatan.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SubactivityId'
+      responses:
+        '200':
+          description: Detail Subkegiatan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Subactivities]
+      operationId: updateSubactivity
+      summary: Memperbarui Subkegiatan.
+      x-required-roles: [ADMIN]
+      x-audit-event: SUBACTIVITY_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/SubactivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubactivityWriteRequest'
+      responses:
+        '200':
+          description: Subkegiatan diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/subactivities/{subactivityId}/activate:
+    post:
+      tags: [Subactivities]
+      operationId: activateSubactivity
+      summary: Mengaktifkan Subkegiatan.
+      x-required-roles: [ADMIN]
+      x-audit-event: SUBACTIVITY_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/SubactivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Subkegiatan aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityResponse'
+
+  /admin/subactivities/{subactivityId}/deactivate:
+    post:
+      tags: [Subactivities]
+      operationId: deactivateSubactivity
+      summary: Menonaktifkan Subkegiatan tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: SUBACTIVITY_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/SubactivityId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Subkegiatan nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubactivityResponse'
+
+  /admin/indicators:
+    get:
+      tags: [Indicators]
+      operationId: listIndicators
+      summary: Mencari Indikator.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: activityId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: dimension
+          in: query
+          schema:
+            $ref: '#/components/schemas/Dimension'
+      responses:
+        '200':
+          description: Daftar Indikator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorListResponse'
+    post:
+      tags: [Indicators]
+      operationId: createIndicator
+      summary: Membuat Indikator beserta aturan agregasi dan arah performa.
+      x-required-roles: [ADMIN]
+      x-audit-event: INDICATOR_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicatorWriteRequest'
+      responses:
+        '201':
+          description: Indikator dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/indicators/{indicatorId}:
+    get:
+      tags: [Indicators]
+      operationId: getIndicator
+      summary: Mendapatkan detail Indikator.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/IndicatorId'
+      responses:
+        '200':
+          description: Detail Indikator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Indicators]
+      operationId: updateIndicator
+      summary: Memperbarui Indikator.
+      x-required-roles: [ADMIN]
+      x-audit-event: INDICATOR_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/IndicatorId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicatorWriteRequest'
+      responses:
+        '200':
+          description: Indikator diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/indicators/{indicatorId}/activate:
+    post:
+      tags: [Indicators]
+      operationId: activateIndicator
+      summary: Mengaktifkan Indikator.
+      x-required-roles: [ADMIN]
+      x-audit-event: INDICATOR_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/IndicatorId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Indikator aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorResponse'
+
+  /admin/indicators/{indicatorId}/deactivate:
+    post:
+      tags: [Indicators]
+      operationId: deactivateIndicator
+      summary: Menonaktifkan Indikator tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: INDICATOR_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/IndicatorId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Indikator nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicatorResponse'
+
+  /admin/units-of-measure:
+    get:
+      tags: [Units of Measure]
+      operationId: listUnitsOfMeasure
+      summary: Mendapatkan satuan Indikator.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Daftar satuan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataListResponse'
+    post:
+      tags: [Units of Measure]
+      operationId: createUnitOfMeasure
+      summary: Membuat satuan.
+      x-required-roles: [ADMIN]
+      x-audit-event: UNIT_OF_MEASURE_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceDataWriteRequest'
+      responses:
+        '201':
+          description: Satuan dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/units-of-measure/{referenceId}:
+    put:
+      tags: [Units of Measure]
+      operationId: updateUnitOfMeasure
+      summary: Memperbarui satuan.
+      x-required-roles: [ADMIN]
+      x-audit-event: UNIT_OF_MEASURE_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceDataWriteRequest'
+      responses:
+        '200':
+          description: Satuan diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/units-of-measure/{referenceId}/activate:
+    post:
+      tags: [Units of Measure]
+      operationId: activateUnitOfMeasure
+      summary: Mengaktifkan satuan.
+      x-required-roles: [ADMIN]
+      x-audit-event: UNIT_OF_MEASURE_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Satuan aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/units-of-measure/{referenceId}/deactivate:
+    post:
+      tags: [Units of Measure]
+      operationId: deactivateUnitOfMeasure
+      summary: Menonaktifkan satuan tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: UNIT_OF_MEASURE_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Satuan nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/funding-sources:
+    get:
+      tags: [Funding Sources]
+      operationId: listFundingSources
+      summary: Mendapatkan sumber dana.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Daftar sumber dana.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataListResponse'
+    post:
+      tags: [Funding Sources]
+      operationId: createFundingSource
+      summary: Membuat sumber dana.
+      x-required-roles: [ADMIN]
+      x-audit-event: FUNDING_SOURCE_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceDataWriteRequest'
+      responses:
+        '201':
+          description: Sumber dana dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/funding-sources/{referenceId}:
+    put:
+      tags: [Funding Sources]
+      operationId: updateFundingSource
+      summary: Memperbarui sumber dana.
+      x-required-roles: [ADMIN]
+      x-audit-event: FUNDING_SOURCE_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceDataWriteRequest'
+      responses:
+        '200':
+          description: Sumber dana diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/funding-sources/{referenceId}/activate:
+    post:
+      tags: [Funding Sources]
+      operationId: activateFundingSource
+      summary: Mengaktifkan sumber dana.
+      x-required-roles: [ADMIN]
+      x-audit-event: FUNDING_SOURCE_ACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Sumber dana aktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/funding-sources/{referenceId}/deactivate:
+    post:
+      tags: [Funding Sources]
+      operationId: deactivateFundingSource
+      summary: Menonaktifkan sumber dana tanpa menghapus histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: FUNDING_SOURCE_DEACTIVATED
+      parameters:
+        - $ref: '#/components/parameters/ReferenceId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Sumber dana nonaktif.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceDataResponse'
+
+  /admin/targets:
+    get:
+      tags: [Targets]
+      operationId: listTargets
+      summary: Mencari target berdasarkan tahun, periode, dan Organization.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: fiscalYearId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: periodId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: indicatorId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Daftar target.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetListResponse'
+    post:
+      tags: [Targets]
+      operationId: createTarget
+      summary: Membuat target planning baseline.
+      x-required-roles: [ADMIN]
+      x-audit-event: TARGET_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetWriteRequest'
+      responses:
+        '201':
+          description: Target dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/targets/{targetId}:
+    get:
+      tags: [Targets]
+      operationId: getTarget
+      summary: Mendapatkan detail target.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/TargetId'
+      responses:
+        '200':
+          description: Detail target.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Targets]
+      operationId: updateTarget
+      summary: Memperbarui target sesuai aturan periode dan histori.
+      x-required-roles: [ADMIN]
+      x-audit-event: TARGET_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/TargetId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetUpdateRequest'
+      responses:
+        '200':
+          description: Target diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/budgets:
+    get:
+      tags: [Budgets]
+      operationId: listBudgets
+      summary: Mencari pagu dan versi aktifnya.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: fiscalYearId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Daftar pagu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetListResponse'
+    post:
+      tags: [Budgets]
+      operationId: createBudget
+      summary: Membuat pagu dan Budget Version pertama.
+      x-required-roles: [ADMIN]
+      x-audit-event: BUDGET_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetCreateRequest'
+      responses:
+        '201':
+          description: Pagu dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/budgets/{budgetId}/versions:
+    get:
+      tags: [Budgets]
+      operationId: listBudgetVersions
+      summary: Mendapatkan seluruh versi pagu.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/BudgetId'
+      responses:
+        '200':
+          description: Riwayat Budget Version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetVersionListResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/budgets/{budgetId}/revisions:
+    post:
+      tags: [Budgets]
+      operationId: reviseBudget
+      summary: Membuat Budget Version baru tanpa menimpa versi lama.
+      x-required-roles: [ADMIN]
+      x-audit-event: BUDGET_REVISED
+      parameters:
+        - $ref: '#/components/parameters/BudgetId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetRevisionRequest'
+      responses:
+        '201':
+          description: Budget Version baru dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetVersionResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /monitoring-items:
+    get:
+      tags: [Monitoring Items]
+      operationId: listMonitoringItems
+      summary: Mendapatkan Monitoring Item dalam Organization Scope user.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: fiscalYearId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: periodId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: programId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: activityId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/SubmissionStatus'
+        - name: severity
+          in: query
+          schema:
+            $ref: '#/components/schemas/Severity'
+        - name: dimension
+          in: query
+          schema:
+            $ref: '#/components/schemas/Dimension'
+        - name: valueType
+          in: query
+          schema:
+            $ref: '#/components/schemas/ValueType'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: Monitoring Item yang dapat diakses user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringItemListResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /monitoring-items/{monitoringItemId}:
+    get:
+      tags: [Monitoring Items]
+      operationId: getMonitoringItem
+      summary: Mendapatkan detail Overview, Target, Realisasi, Evaluasi, dan Riwayat.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+      responses:
+        '200':
+          description: Detail Monitoring Item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringItemResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /monitoring-items/{monitoringItemId}/realization-draft:
+    put:
+      tags: [Monitoring Items]
+      operationId: saveRealizationDraft
+      summary: Menyimpan Draft atau koreksi pada Revision Requested.
+      x-required-roles: [SATKER]
+      x-audit-event: REALIZATION_DRAFT_SAVED
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RealizationDraftRequest'
+      responses:
+        '200':
+          description: Draft tersimpan dan calculation result diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RealizationResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /submissions:
+    get:
+      tags: [Submissions]
+      operationId: listSubmissions
+      summary: Mendapatkan riwayat Submission dalam Organization Scope user.
+      description: Digunakan untuk daftar lintas Monitoring Item; detail workflow tetap tersedia melalui detail Monitoring Item.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: fiscalYearId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: periodId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/SubmissionStatus'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+      responses:
+        '200':
+          description: Riwayat Submission yang dapat diakses user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionHistoryListResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /submissions/{submissionId}:
+    get:
+      tags: [Submissions]
+      operationId: getSubmission
+      summary: Mendapatkan submission dan allowed action untuk user saat ini.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+      responses:
+        '200':
+          description: Detail submission.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /submissions/{submissionId}/submit:
+    post:
+      tags: [Submissions]
+      operationId: submitSubmission
+      summary: Mengubah Draft menjadi Submitted.
+      x-required-roles: [SATKER]
+      x-workflow-transition: DRAFT_TO_SUBMITTED
+      x-audit-event: SUBMISSION_SUBMITTED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Submission terkirim.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /submissions/{submissionId}/start-review:
+    post:
+      tags: [Submissions]
+      operationId: startSubmissionReview
+      summary: Memulai review Submitted atau Resubmitted.
+      x-required-roles: [PIMPINAN]
+      x-workflow-transition: SUBMITTED_OR_RESUBMITTED_TO_IN_REVIEW
+      x-audit-event: SUBMISSION_REVIEW_STARTED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Submission In Review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+
+  /submissions/{submissionId}/request-revision:
+    post:
+      tags: [Submissions]
+      operationId: requestSubmissionRevision
+      summary: Meminta revisi dari status In Review.
+      x-required-roles: [PIMPINAN]
+      x-workflow-transition: IN_REVIEW_TO_REVISION_REQUESTED
+      x-audit-event: SUBMISSION_REVISION_REQUESTED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Revision Requested.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /submissions/{submissionId}/resubmit:
+    post:
+      tags: [Submissions]
+      operationId: resubmitSubmission
+      summary: Mengirim ulang revision yang telah diperbaiki.
+      x-required-roles: [SATKER]
+      x-workflow-transition: REVISION_REQUESTED_TO_RESUBMITTED
+      x-audit-event: SUBMISSION_RESUBMITTED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Submission Resubmitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /submissions/{submissionId}/verify:
+    post:
+      tags: [Submissions]
+      operationId: verifySubmission
+      summary: Menetapkan submission In Review sebagai data resmi Verified.
+      description: Verify adalah keputusan akhir workflow normal dan membuat submission read-only.
+      x-required-roles: [PIMPINAN]
+      x-workflow-transition: IN_REVIEW_TO_VERIFIED
+      x-audit-event: SUBMISSION_VERIFIED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+      responses:
+        '200':
+          description: Submission Verified, resmi, dan read-only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /submissions/{submissionId}/reopen:
+    post:
+      tags: [Submissions]
+      operationId: reopenSubmission
+      summary: Membuka kembali submission Verified dan membuat revision baru.
+      x-required-roles: [PIMPINAN, ADMIN]
+      x-workflow-transition: VERIFIED_TO_REVISION_REQUESTED
+      x-audit-event: SUBMISSION_REOPENED
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Revision baru berstatus Revision Requested.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '409':
+          $ref: '#/components/responses/WorkflowConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /dashboards/satker/summary:
+    get:
+      tags: [Dashboards]
+      operationId: getSatkerDashboardSummary
+      summary: Mendapatkan KPI dashboard Satker sesuai scope.
+      x-required-roles: [SATKER]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/OrganizationFilter'
+        - $ref: '#/components/parameters/ValueTypeFilter'
+      responses:
+        '200':
+          description: Ringkasan dashboard Satker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+
+  /dashboards/pimpinan/summary:
+    get:
+      tags: [Dashboards]
+      operationId: getPimpinanDashboardSummary
+      summary: Mendapatkan KPI agregat Pimpinan sesuai scope.
+      x-required-roles: [PIMPINAN]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/OrganizationFilter'
+        - $ref: '#/components/parameters/ValueTypeFilter'
+      responses:
+        '200':
+          description: Ringkasan dashboard Pimpinan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+
+  /dashboards/pimpinan/organizations:
+    get:
+      tags: [Dashboards]
+      operationId: getPimpinanOrganizationComparison
+      summary: Membandingkan Organization pada dashboard Pimpinan.
+      x-required-roles: [PIMPINAN]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/ValueTypeFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Perbandingan Organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationComparisonResponse'
+
+  /dashboards/pimpinan/pending-review:
+    get:
+      tags: [Dashboards]
+      operationId: getPimpinanPendingReview
+      summary: Mendapatkan Submitted dan Resubmitted yang menunggu review.
+      x-required-roles: [PIMPINAN]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/OrganizationFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Pending review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringItemListResponse'
+
+  /dashboards/completeness:
+    get:
+      tags: [Dashboards]
+      operationId: getReportingCompleteness
+      summary: Mendapatkan kelengkapan pengisian, submission, dan resmi.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/OrganizationFilter'
+      responses:
+        '200':
+          description: Reporting completeness.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletenessResponse'
+
+  /reports/previews:
+    post:
+      tags: [Reports]
+      operationId: createReportPreview
+      summary: Membuat preview laporan yang dapat menyertakan data non-resmi.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+      responses:
+        '202':
+          description: Preview job diterima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportJobResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /reports/official:
+    post:
+      tags: [Reports]
+      operationId: createOfficialReport
+      summary: Membuat immutable Official Report hanya dari data Verified.
+      x-required-roles: [PIMPINAN, ADMIN]
+      x-audit-event: OFFICIAL_REPORT_REQUESTED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+      responses:
+        '202':
+          description: Official Report job diterima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportJobResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /reports/{reportId}:
+    get:
+      tags: [Reports]
+      operationId: getReportJob
+      summary: Mendapatkan status dan metadata report.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Report job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/{reportId}/download:
+    get:
+      tags: [Reports]
+      operationId: downloadReport
+      summary: Mengunduh report setelah authorization dan scope diperiksa.
+      x-required-roles: [SATKER, PIMPINAN, ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: File PDF atau Excel.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Report belum selesai atau gagal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/imports:
+    post:
+      tags: [Imports]
+      operationId: uploadImport
+      summary: Upload dan validasi file import tanpa langsung mengubah master data.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImportUploadRequest'
+      responses:
+        '202':
+          description: Import validation job diterima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJobResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/imports/{importId}:
+    get:
+      tags: [Imports]
+      operationId: getImportJob
+      summary: Mendapatkan status dan ringkasan import.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+      responses:
+        '200':
+          description: Import job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/imports/{importId}/preview:
+    get:
+      tags: [Imports]
+      operationId: getImportPreview
+      summary: Mendapatkan baris valid/error sebelum confirm.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Preview import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/imports/{importId}/confirm:
+    post:
+      tags: [Imports]
+      operationId: confirmImport
+      summary: Mengonfirmasi preview dan menjalankan import.
+      x-required-roles: [ADMIN]
+      x-audit-event: IMPORT_CONFIRMED
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportConfirmRequest'
+      responses:
+        '202':
+          description: Import commit job diterima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJobResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/audit-events:
+    get:
+      tags: [Audit]
+      operationId: listAuditEvents
+      summary: Mencari Audit Event append-only.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: dateFrom
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: dateTo
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: actorId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizationId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Audit Event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventListResponse'
+
+  /admin/audit-events/{auditEventId}:
+    get:
+      tags: [Audit]
+      operationId: getAuditEvent
+      summary: Mendapatkan detail satu Audit Event.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/AuditEventId'
+      responses:
+        '200':
+          description: Detail Audit Event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: emonev_session
+      description: Opaque server-managed session identifier.
+
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: CSRF token untuk mutation berbasis session cookie.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID unik untuk satu logical mutation attempt.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Search:
+      name: search
+      in: query
+      schema:
+        type: string
+        maxLength: 200
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+    Order:
+      name: order
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    FiscalYearId:
+      name: fiscalYearId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    PeriodId:
+      name: periodId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ProgramId:
+      name: programId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ActivityId:
+      name: activityId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    SubactivityId:
+      name: subactivityId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    IndicatorId:
+      name: indicatorId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ReferenceId:
+      name: referenceId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    TargetId:
+      name: targetId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    BudgetId:
+      name: budgetId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    MonitoringItemId:
+      name: monitoringItemId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    SubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    AuditEventId:
+      name: auditEventId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    FiscalYearFilter:
+      name: fiscalYearId
+      in: query
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    PeriodFilter:
+      name: periodId
+      in: query
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    OrganizationFilter:
+      name: organizationId
+      in: query
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ValueTypeFilter:
+      name: valueType
+      in: query
+      schema:
+        $ref: '#/components/schemas/ValueType'
+
+  responses:
+    Unauthorized:
+      description: Session tidak ada, invalid, atau berakhir.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: AUTHENTICATION_REQUIRED
+              message: Silakan login untuk melanjutkan.
+              requestId: 018f1780-6b9e-7d66-a9c4-f3f2838c53e2
+              fields: []
+    Forbidden:
+      description: Role atau Organization Scope tidak mengizinkan action.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource tidak ditemukan dalam scope user.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Duplicate, concurrency, idempotency, atau state conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    WorkflowConflict:
+      description: Workflow transition tidak diperbolehkan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: WORKFLOW_TRANSITION_NOT_ALLOWED
+              message: Submission hanya dapat diverifikasi dari status In Review.
+              requestId: 018f1780-6b9e-7d66-a9c4-f3f2838c53e2
+              fields: []
+              details:
+                currentStatus: SUBMITTED
+                requestedAction: VERIFY
+    ValidationFailed:
+      description: Schema atau business validation gagal.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: VALIDATION_FAILED
+              message: Terdapat data yang perlu diperbaiki.
+              requestId: 018f1780-6b9e-7d66-a9c4-f3f2838c53e2
+              fields:
+                - field: cause
+                  problem: Penyebab deviasi wajib diisi.
+                  expectedCorrection: Isi penyebab deviasi sebelum submit.
+    RateLimited:
+      description: Request terkena rate limit.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      example: 018f1780-6b9e-7d66-a9c4-f3f2838c53e2
+
+    Decimal:
+      type: string
+      pattern: '^-?[0-9]+(?:\.[0-9]+)?$'
+      example: '25.00'
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          $ref: '#/components/schemas/Decimal'
+        currency:
+          type: string
+          enum: [IDR]
+
+    RoleKey:
+      type: string
+      enum: [SATKER, PIMPINAN, ADMIN]
+
+    ActiveStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+
+    PeriodCycle:
+      type: string
+      enum: [MONTHLY, QUARTERLY, SEMESTER]
+
+    PeriodState:
+      type: string
+      enum: [OPEN, CLOSED]
+
+    Dimension:
+      type: string
+      enum: [PERFORMANCE, PHYSICAL, FINANCIAL]
+
+    ValueType:
+      type: string
+      enum: [PERIODIC, CUMULATIVE]
+
+    TargetHorizon:
+      type: string
+      enum: [ANNUAL, PERIOD]
+
+    AggregationMethod:
+      type: string
+      enum: [SUM, WEIGHTED_AVERAGE, LAST_VALUE, NONE]
+
+    PerformanceDirection:
+      type: string
+      enum: [HIGHER_IS_BETTER, LOWER_IS_BETTER, TARGET_RANGE]
+
+    Severity:
+      type: string
+      enum: [ON_TRACK, WARNING, CRITICAL]
+
+    SubmissionStatus:
+      type: string
+      enum:
+        - DRAFT
+        - SUBMITTED
+        - IN_REVIEW
+        - REVISION_REQUESTED
+        - RESUBMITTED
+        - VERIFIED
+
+    ReportType:
+      type: string
+      enum:
+        - MONITORING_RECAP
+        - REALIZATION_BY_ORGANIZATION
+        - TARGET_VS_ACTUAL
+        - DEVIATION
+        - REPORTING_COMPLETENESS
+
+    ReportFormat:
+      type: string
+      enum: [PDF, EXCEL]
+
+    JobStatus:
+      type: string
+      enum: [QUEUED, PROCESSING, COMPLETED, FAILED]
+
+    ImportResourceType:
+      type: string
+      enum:
+        - ORGANIZATIONS
+        - PROGRAMS
+        - ACTIVITIES
+        - SUBACTIVITIES
+        - INDICATORS
+        - UNITS_OF_MEASURE
+        - FUNDING_SOURCES
+        - TARGETS
+        - INITIAL_BUDGETS
+
+    RequestMeta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Uuid'
+
+    PageMeta:
+      allOf:
+        - $ref: '#/components/schemas/RequestMeta'
+        - type: object
+          required: [page, pageSize, totalItems, totalPages]
+          properties:
+            page:
+              type: integer
+              minimum: 1
+            pageSize:
+              type: integer
+              minimum: 1
+            totalItems:
+              type: integer
+              minimum: 0
+            totalPages:
+              type: integer
+              minimum: 0
+
+    FieldError:
+      type: object
+      required: [field, problem, expectedCorrection]
+      properties:
+        field:
+          type: string
+        problem:
+          type: string
+        expectedCorrection:
+          type: string
+
+    ErrorObject:
+      type: object
+      required: [code, message, requestId, fields]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          $ref: '#/components/schemas/Uuid'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+        details:
+          type: object
+          additionalProperties: true
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+
+    LoginRequest:
+      type: object
+      required: [identity, password]
+      properties:
+        identity:
+          type: string
+          minLength: 1
+          maxLength: 254
+          description: Username atau email.
+        password:
+          type: string
+          format: password
+          minLength: 1
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword, confirmPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+        confirmPassword:
+          type: string
+          format: password
+
+    OrganizationBrief:
+      type: object
+      required: [id, code, name, displayType]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+        shortName:
+          type: [string, 'null']
+        displayType:
+          type: string
+
+    AuthUser:
+      type: object
+      required: [id, name, username, role, organizationScopes]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        username:
+          type: string
+        email:
+          type: [string, 'null']
+          format: email
+        role:
+          $ref: '#/components/schemas/RoleKey'
+        organizationScopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationBrief'
+        permissions:
+          type: array
+          items:
+            type: string
+
+    AuthUserResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AuthUser'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    InstitutionPublic:
+      type: object
+      required: [applicationName, agencyName, organizationLabel, timezone]
+      properties:
+        applicationName:
+          type: string
+        agencyName:
+          type: string
+        agencyShortName:
+          type: [string, 'null']
+        organizationLabel:
+          type: string
+          example: OPD
+        primaryLogoUrl:
+          type: [string, 'null']
+          format: uri
+        secondaryLogoUrl:
+          type: [string, 'null']
+          format: uri
+        faviconUrl:
+          type: [string, 'null']
+          format: uri
+        loginVisualUrl:
+          type: [string, 'null']
+          format: uri
+        primaryColor:
+          type: [string, 'null']
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        helpdeskContact:
+          type: [string, 'null']
+        timezone:
+          type: string
+          example: Asia/Jakarta
+
+    Institution:
+      allOf:
+        - $ref: '#/components/schemas/InstitutionPublic'
+        - type: object
+          required: [id, address, email, phone, website, version, updatedAt]
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            address:
+              type: [string, 'null']
+            email:
+              type: [string, 'null']
+              format: email
+            phone:
+              type: [string, 'null']
+            website:
+              type: [string, 'null']
+              format: uri
+            footerText:
+              type: [string, 'null']
+            reportHeader:
+              type: [string, 'null']
+            reportFooter:
+              type: [string, 'null']
+            version:
+              type: integer
+              minimum: 1
+            updatedAt:
+              type: string
+              format: date-time
+
+    InstitutionPublicResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/InstitutionPublic'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    InstitutionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Institution'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    InstitutionProfileUpdateRequest:
+      type: object
+      required: [version, applicationName, agencyName, organizationLabel, timezone]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        applicationName:
+          type: string
+          minLength: 1
+          maxLength: 150
+        agencyName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        agencyShortName:
+          type: [string, 'null']
+          maxLength: 50
+        organizationLabel:
+          type: string
+          minLength: 1
+          maxLength: 50
+        address:
+          type: [string, 'null']
+          maxLength: 1000
+        email:
+          type: [string, 'null']
+          format: email
+        phone:
+          type: [string, 'null']
+          maxLength: 50
+        website:
+          type: [string, 'null']
+          format: uri
+        helpdeskContact:
+          type: [string, 'null']
+          maxLength: 200
+        footerText:
+          type: [string, 'null']
+          maxLength: 500
+        reportHeader:
+          type: [string, 'null']
+          maxLength: 1000
+        reportFooter:
+          type: [string, 'null']
+          maxLength: 1000
+        timezone:
+          type: string
+          default: Asia/Jakarta
+
+    InstitutionBrandingUpdateRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        primaryColor:
+          type: [string, 'null']
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        primaryLogo:
+          type: [string, 'null']
+          format: binary
+        secondaryLogo:
+          type: [string, 'null']
+          format: binary
+        favicon:
+          type: [string, 'null']
+          format: binary
+        loginVisual:
+          type: [string, 'null']
+          format: binary
+
+    Role:
+      type: object
+      required: [key, name, permissions]
+      properties:
+        key:
+          $ref: '#/components/schemas/RoleKey'
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+
+    RoleListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Role'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    User:
+      type: object
+      required: [id, name, username, role, status, organizationScopes, version, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        username:
+          type: string
+        email:
+          type: [string, 'null']
+          format: email
+        role:
+          $ref: '#/components/schemas/RoleKey'
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        organizationScopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationBrief'
+        lastLoginAt:
+          type: [string, 'null']
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserCreateRequest:
+      type: object
+      required: [name, username, role, organizationScopeIds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        username:
+          type: string
+          minLength: 3
+          maxLength: 100
+        email:
+          type: [string, 'null']
+          format: email
+        role:
+          $ref: '#/components/schemas/RoleKey'
+        organizationScopeIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+
+    UserUpdateRequest:
+      type: object
+      required: [version, name, username]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        username:
+          type: string
+          minLength: 3
+          maxLength: 100
+        email:
+          type: [string, 'null']
+          format: email
+
+    UserRoleUpdateRequest:
+      type: object
+      required: [version, role]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        role:
+          $ref: '#/components/schemas/RoleKey'
+
+    UserScopesUpdateRequest:
+      type: object
+      required: [version, organizationScopeIds]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        organizationScopeIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+
+    UserResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    UserListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Organization:
+      type: object
+      required: [id, institutionId, code, name, type, status, version, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        institutionId:
+          $ref: '#/components/schemas/Uuid'
+        parentId:
+          type: [string, 'null']
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        shortName:
+          type: [string, 'null']
+        type:
+          type: string
+        responsibleOfficer:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrganizationCreateRequest:
+      type: object
+      required: [code, name, type]
+      properties:
+        parentId:
+          type: [string, 'null']
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 250
+        shortName:
+          type: [string, 'null']
+          maxLength: 100
+        type:
+          type: string
+          minLength: 1
+          maxLength: 100
+        responsibleOfficer:
+          type: [string, 'null']
+          maxLength: 200
+
+    OrganizationUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/OrganizationCreateRequest'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+
+    OrganizationNode:
+      allOf:
+        - $ref: '#/components/schemas/Organization'
+        - type: object
+          required: [children]
+          properties:
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrganizationNode'
+
+    OrganizationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Organization'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    OrganizationListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    OrganizationTreeResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationNode'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    FiscalYear:
+      type: object
+      required: [id, year, startDate, endDate, isActive, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2200
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        isActive:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+
+    FiscalYearWriteRequest:
+      type: object
+      required: [year, startDate, endDate]
+      properties:
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2200
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        version:
+          type: integer
+          minimum: 1
+
+    FiscalYearResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/FiscalYear'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    FiscalYearListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FiscalYear'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    Period:
+      type: object
+      required: [id, fiscalYearId, name, cycle, startDate, endDate, submissionDeadline, state, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        cycle:
+          $ref: '#/components/schemas/PeriodCycle'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        submissionDeadline:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/PeriodState'
+        version:
+          type: integer
+          minimum: 1
+
+    PeriodWriteRequest:
+      type: object
+      required: [fiscalYearId, name, cycle, startDate, endDate, submissionDeadline]
+      properties:
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        cycle:
+          $ref: '#/components/schemas/PeriodCycle'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        submissionDeadline:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+
+    PeriodResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Period'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    PeriodListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Period'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    Program:
+      type: object
+      required: [id, code, name, status, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+
+    ProgramWriteRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        version:
+          type: integer
+          minimum: 1
+
+    ProgramResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Program'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ProgramListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Program'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Activity:
+      type: object
+      required: [id, programId, organizationId, code, name, status, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        programId:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+
+    ActivityWriteRequest:
+      type: object
+      required: [programId, organizationId, code, name]
+      properties:
+        programId:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        version:
+          type: integer
+          minimum: 1
+
+    ActivityResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Activity'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ActivityListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Activity'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Subactivity:
+      type: object
+      required: [id, activityId, code, name, status, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+
+    SubactivityWriteRequest:
+      type: object
+      required: [activityId, code, name]
+      properties:
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        version:
+          type: integer
+          minimum: 1
+
+    SubactivityResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Subactivity'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    SubactivityListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subactivity'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Indicator:
+      type: object
+      required:
+        - id
+        - activityId
+        - code
+        - name
+        - unitOfMeasureId
+        - dimension
+        - aggregationMethod
+        - performanceDirection
+        - status
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        subactivityId:
+          type: [string, 'null']
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        unitOfMeasureId:
+          $ref: '#/components/schemas/Uuid'
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        aggregationMethod:
+          $ref: '#/components/schemas/AggregationMethod'
+        performanceDirection:
+          $ref: '#/components/schemas/PerformanceDirection'
+        targetRangeMinimum:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        targetRangeMaximum:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+
+    IndicatorWriteRequest:
+      type: object
+      required:
+        - activityId
+        - code
+        - name
+        - unitOfMeasureId
+        - dimension
+        - aggregationMethod
+        - performanceDirection
+      properties:
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        subactivityId:
+          type: [string, 'null']
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+        unitOfMeasureId:
+          $ref: '#/components/schemas/Uuid'
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        aggregationMethod:
+          $ref: '#/components/schemas/AggregationMethod'
+        performanceDirection:
+          $ref: '#/components/schemas/PerformanceDirection'
+        targetRangeMinimum:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        targetRangeMaximum:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        version:
+          type: integer
+          minimum: 1
+
+    IndicatorResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Indicator'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    IndicatorListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Indicator'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    ReferenceData:
+      type: object
+      required: [id, code, name, status, version]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+        version:
+          type: integer
+          minimum: 1
+
+    ReferenceDataWriteRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 100
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        version:
+          type: integer
+          minimum: 1
+
+    ReferenceDataResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReferenceData'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ReferenceDataListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceData'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    Target:
+      type: object
+      required:
+        - id
+        - organizationId
+        - indicatorId
+        - fiscalYearId
+        - targetHorizon
+        - periodId
+        - dimension
+        - valueType
+        - value
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        indicatorId:
+          $ref: '#/components/schemas/Uuid'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        targetHorizon:
+          $ref: '#/components/schemas/TargetHorizon'
+        periodId:
+          type: [string, 'null']
+          format: uuid
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        valueType:
+          oneOf:
+            - $ref: '#/components/schemas/ValueType'
+            - type: 'null'
+        value:
+          $ref: '#/components/schemas/Decimal'
+        version:
+          type: integer
+          minimum: 1
+
+    TargetWriteRequest:
+      type: object
+      required: [organizationId, indicatorId, fiscalYearId, targetHorizon, dimension, value]
+      properties:
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        indicatorId:
+          $ref: '#/components/schemas/Uuid'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        targetHorizon:
+          $ref: '#/components/schemas/TargetHorizon'
+        periodId:
+          type: [string, 'null']
+          format: uuid
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        valueType:
+          oneOf:
+            - $ref: '#/components/schemas/ValueType'
+            - type: 'null'
+        value:
+          $ref: '#/components/schemas/Decimal'
+      allOf:
+        - if:
+            properties:
+              targetHorizon:
+                const: ANNUAL
+          then:
+            properties:
+              periodId:
+                type: 'null'
+              valueType:
+                type: 'null'
+        - if:
+            properties:
+              targetHorizon:
+                const: PERIOD
+          then:
+            required: [periodId, valueType]
+
+    TargetUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/TargetWriteRequest'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+
+    TargetResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Target'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    TargetListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Target'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    BudgetVersion:
+      type: object
+      required:
+        - id
+        - budgetId
+        - versionNumber
+        - amount
+        - currency
+        - effectiveAt
+        - reason
+        - createdBy
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        budgetId:
+          $ref: '#/components/schemas/Uuid'
+        previousVersionId:
+          type: [string, 'null']
+          format: uuid
+        versionNumber:
+          type: integer
+          minimum: 1
+        amount:
+          $ref: '#/components/schemas/Decimal'
+        currency:
+          type: string
+          enum: [IDR]
+        fundingSourceId:
+          type: [string, 'null']
+          format: uuid
+        effectiveAt:
+          type: string
+          format: date
+        reason:
+          type: string
+        createdBy:
+          $ref: '#/components/schemas/Uuid'
+        createdAt:
+          type: string
+          format: date-time
+
+    Budget:
+      type: object
+      required: [id, organizationId, fiscalYearId, activityId, activeVersion]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        subactivityId:
+          type: [string, 'null']
+          format: uuid
+        activeVersion:
+          $ref: '#/components/schemas/BudgetVersion'
+
+    BudgetCreateRequest:
+      type: object
+      required: [organizationId, fiscalYearId, activityId, amount, currency, effectiveAt, reason]
+      properties:
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        subactivityId:
+          type: [string, 'null']
+          format: uuid
+        amount:
+          $ref: '#/components/schemas/Decimal'
+        currency:
+          type: string
+          enum: [IDR]
+          default: IDR
+        fundingSourceId:
+          type: [string, 'null']
+          format: uuid
+        effectiveAt:
+          type: string
+          format: date
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    BudgetRevisionRequest:
+      type: object
+      required: [expectedVersionNumber, amount, currency, effectiveAt, reason]
+      properties:
+        expectedVersionNumber:
+          type: integer
+          minimum: 1
+        amount:
+          $ref: '#/components/schemas/Decimal'
+        currency:
+          type: string
+          enum: [IDR]
+        fundingSourceId:
+          type: [string, 'null']
+          format: uuid
+        effectiveAt:
+          type: string
+          format: date
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    BudgetResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Budget'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    BudgetListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Budget'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    BudgetVersionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BudgetVersion'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    BudgetVersionListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetVersion'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    Calculation:
+      type: object
+      required: [dimension, valueType, target, actual, deviation, severity]
+      properties:
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        valueType:
+          $ref: '#/components/schemas/ValueType'
+        target:
+          $ref: '#/components/schemas/Decimal'
+        actual:
+          $ref: '#/components/schemas/Decimal'
+        deviation:
+          $ref: '#/components/schemas/Decimal'
+        deviationPercentage:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        performanceGap:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        severity:
+          $ref: '#/components/schemas/Severity'
+
+    ActualValue:
+      type: object
+      required: [dimension, valueType, actual]
+      properties:
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        valueType:
+          $ref: '#/components/schemas/ValueType'
+        actual:
+          $ref: '#/components/schemas/Decimal'
+
+    Realization:
+      type: object
+      required: [id, revisionNumber, status, values, calculations, version, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        revisionNumber:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/SubmissionStatus'
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActualValue'
+        calculations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Calculation'
+        notes:
+          type: [string, 'null']
+        cause:
+          type: [string, 'null']
+        followUpPlan:
+          type: [string, 'null']
+        version:
+          type: integer
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+
+    RealizationDraftRequest:
+      type: object
+      required: [version, values]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        values:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ActualValue'
+        notes:
+          type: [string, 'null']
+          maxLength: 5000
+        cause:
+          type: [string, 'null']
+          maxLength: 5000
+        followUpPlan:
+          type: [string, 'null']
+          maxLength: 5000
+
+    RealizationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Realization'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    MonitoringItemSummary:
+      type: object
+      required:
+        - id
+        - organization
+        - program
+        - activity
+        - indicator
+        - fiscalYear
+        - period
+        - status
+        - severity
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        organization:
+          $ref: '#/components/schemas/OrganizationBrief'
+        program:
+          $ref: '#/components/schemas/Program'
+        activity:
+          $ref: '#/components/schemas/Activity'
+        subactivity:
+          oneOf:
+            - $ref: '#/components/schemas/Subactivity'
+            - type: 'null'
+        indicator:
+          $ref: '#/components/schemas/Indicator'
+        fiscalYear:
+          $ref: '#/components/schemas/FiscalYear'
+        period:
+          $ref: '#/components/schemas/Period'
+        status:
+          $ref: '#/components/schemas/SubmissionStatus'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        latestCalculation:
+          oneOf:
+            - $ref: '#/components/schemas/Calculation'
+            - type: 'null'
+
+    Evaluation:
+      type: object
+      required: [id, note, createdBy, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        note:
+          type: string
+        createdBy:
+          $ref: '#/components/schemas/Uuid'
+        createdAt:
+          type: string
+          format: date-time
+
+    WorkflowEvent:
+      type: object
+      required: [id, action, fromStatus, toStatus, actorId, occurredAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        action:
+          type: string
+        fromStatus:
+          oneOf:
+            - $ref: '#/components/schemas/SubmissionStatus'
+            - type: 'null'
+        toStatus:
+          $ref: '#/components/schemas/SubmissionStatus'
+        actorId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: [string, 'null']
+        occurredAt:
+          type: string
+          format: date-time
+
+    MonitoringItemDetail:
+      allOf:
+        - $ref: '#/components/schemas/MonitoringItemSummary'
+        - type: object
+          required: [targets, realization, evaluations, history, budgetVersion]
+          properties:
+            targets:
+              type: array
+              items:
+                $ref: '#/components/schemas/Target'
+            budgetVersion:
+              oneOf:
+                - $ref: '#/components/schemas/BudgetVersion'
+                - type: 'null'
+            realization:
+              oneOf:
+                - $ref: '#/components/schemas/Realization'
+                - type: 'null'
+            evaluations:
+              type: array
+              items:
+                $ref: '#/components/schemas/Evaluation'
+            history:
+              type: array
+              items:
+                $ref: '#/components/schemas/WorkflowEvent'
+
+    MonitoringItemResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MonitoringItemDetail'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    MonitoringItemListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonitoringItemSummary'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Submission:
+      type: object
+      required:
+        - id
+        - monitoringItemId
+        - realizationRevisionId
+        - status
+        - allowedActions
+        - version
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        monitoringItemId:
+          $ref: '#/components/schemas/Uuid'
+        realizationRevisionId:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          $ref: '#/components/schemas/SubmissionStatus'
+        allowedActions:
+          type: array
+          items:
+            type: string
+            enum: [SUBMIT, START_REVIEW, REQUEST_REVISION, RESUBMIT, VERIFY, REOPEN]
+        submittedBy:
+          type: [string, 'null']
+          format: uuid
+        submittedAt:
+          type: [string, 'null']
+          format: date-time
+        verifiedBy:
+          type: [string, 'null']
+          format: uuid
+        verifiedAt:
+          type: [string, 'null']
+          format: date-time
+        latestReason:
+          type: [string, 'null']
+        version:
+          type: integer
+          minimum: 1
+        updatedAt:
+          type: string
+          format: date-time
+
+    SubmissionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Submission'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    SubmissionHistoryItem:
+      type: object
+      required: [submission, monitoringItemId, code, organization, fiscalYear, period, activity, indicator, revisionNumber, lastAction, updatedAt]
+      properties:
+        submission:
+          $ref: '#/components/schemas/Submission'
+        monitoringItemId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        organization:
+          $ref: '#/components/schemas/OrganizationBrief'
+        fiscalYear:
+          $ref: '#/components/schemas/FiscalYear'
+        period:
+          $ref: '#/components/schemas/Period'
+        activity:
+          $ref: '#/components/schemas/Activity'
+        indicator:
+          $ref: '#/components/schemas/Indicator'
+        revisionNumber:
+          type: integer
+          minimum: 1
+        lastAction:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    SubmissionHistoryListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubmissionHistoryItem'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    ReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 5000
+
+    OptionalReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: [string, 'null']
+          maxLength: 5000
+
+    VerifyRequest:
+      type: object
+      required: [confirmation]
+      properties:
+        confirmation:
+          type: boolean
+          const: true
+        note:
+          type: [string, 'null']
+          maxLength: 5000
+
+    DashboardKpi:
+      type: object
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        value:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: integer
+            - type: string
+        unit:
+          type: [string, 'null']
+
+    DashboardSummary:
+      type: object
+      required: [fiscalYearId, periodId, valueType, kpis, statusCounts]
+      properties:
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        periodId:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          type: [string, 'null']
+          format: uuid
+        valueType:
+          $ref: '#/components/schemas/ValueType'
+        kpis:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardKpi'
+        statusCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+
+    DashboardSummaryResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/DashboardSummary'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    OrganizationComparison:
+      type: object
+      required: [organization, status, majorDeviationCount, completenessOfficial]
+      properties:
+        organization:
+          $ref: '#/components/schemas/OrganizationBrief'
+        performanceActual:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        physicalActual:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        financialActual:
+          oneOf:
+            - $ref: '#/components/schemas/Decimal'
+            - type: 'null'
+        status:
+          type: string
+        majorDeviationCount:
+          type: integer
+          minimum: 0
+        completenessOfficial:
+          $ref: '#/components/schemas/Decimal'
+
+    OrganizationComparisonResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationComparison'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Completeness:
+      type: object
+      required:
+        - totalRequired
+        - completedInput
+        - submitted
+        - verified
+        - inputPercentage
+        - submissionPercentage
+        - officialPercentage
+      properties:
+        totalRequired:
+          type: integer
+          minimum: 0
+        completedInput:
+          type: integer
+          minimum: 0
+        submitted:
+          type: integer
+          minimum: 0
+        verified:
+          type: integer
+          minimum: 0
+        inputPercentage:
+          $ref: '#/components/schemas/Decimal'
+        submissionPercentage:
+          $ref: '#/components/schemas/Decimal'
+        officialPercentage:
+          $ref: '#/components/schemas/Decimal'
+
+    CompletenessResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Completeness'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ReportRequest:
+      type: object
+      required: [reportType, format, fiscalYearId, periodId, valueType]
+      properties:
+        reportType:
+          $ref: '#/components/schemas/ReportType'
+        format:
+          $ref: '#/components/schemas/ReportFormat'
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        periodId:
+          $ref: '#/components/schemas/Uuid'
+        organizationIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+        programId:
+          type: [string, 'null']
+          format: uuid
+        activityId:
+          type: [string, 'null']
+          format: uuid
+        dimension:
+          oneOf:
+            - $ref: '#/components/schemas/Dimension'
+            - type: 'null'
+        valueType:
+          $ref: '#/components/schemas/ValueType'
+
+    ReportJob:
+      type: object
+      required: [id, type, format, official, status, requestedBy, requestedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          $ref: '#/components/schemas/ReportType'
+        format:
+          $ref: '#/components/schemas/ReportFormat'
+        official:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        requestedBy:
+          $ref: '#/components/schemas/Uuid'
+        requestedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        failureMessage:
+          type: [string, 'null']
+        checksum:
+          type: [string, 'null']
+
+    ReportJobResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReportJob'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ImportUploadRequest:
+      type: object
+      required: [resourceType, file]
+      properties:
+        resourceType:
+          $ref: '#/components/schemas/ImportResourceType'
+        file:
+          type: string
+          format: binary
+
+    ImportJob:
+      type: object
+      required:
+        - id
+        - resourceType
+        - fileName
+        - status
+        - totalRows
+        - validRows
+        - errorRows
+        - duplicateRows
+        - previewVersion
+        - createdBy
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        resourceType:
+          $ref: '#/components/schemas/ImportResourceType'
+        fileName:
+          type: string
+        status:
+          type: string
+          enum: [UPLOADED, VALIDATING, READY_FOR_PREVIEW, IMPORTING, COMPLETED, FAILED]
+        totalRows:
+          type: integer
+          minimum: 0
+        validRows:
+          type: integer
+          minimum: 0
+        errorRows:
+          type: integer
+          minimum: 0
+        duplicateRows:
+          type: integer
+          minimum: 0
+        previewVersion:
+          type: string
+        createdBy:
+          $ref: '#/components/schemas/Uuid'
+        createdAt:
+          type: string
+          format: date-time
+
+    ImportJobResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ImportJob'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    ImportRowError:
+      type: object
+      required: [rowNumber, field, problem, expectedCorrection]
+      properties:
+        rowNumber:
+          type: integer
+          minimum: 1
+        field:
+          type: string
+        problem:
+          type: string
+        expectedCorrection:
+          type: string
+
+    ImportPreviewRow:
+      type: object
+      required: [rowNumber, valid, values, errors]
+      properties:
+        rowNumber:
+          type: integer
+          minimum: 1
+        valid:
+          type: boolean
+        values:
+          type: object
+          additionalProperties: true
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRowError'
+
+    ImportPreviewResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportPreviewRow'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    ImportConfirmRequest:
+      type: object
+      required: [previewVersion]
+      properties:
+        previewVersion:
+          type: string
+          minLength: 1
+
+    AuditEvent:
+      type: object
+      required:
+        - id
+        - occurredAt
+        - actorType
+        - action
+        - entityType
+        - entityId
+        - requestId
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        occurredAt:
+          type: string
+          format: date-time
+        actorType:
+          type: string
+          enum: [USER, SYSTEM]
+        actorId:
+          type: [string, 'null']
+          format: uuid
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          type: [string, 'null']
+          format: uuid
+        previousValue:
+          type: [object, 'null']
+          additionalProperties: true
+        newValue:
+          type: [object, 'null']
+          additionalProperties: true
+        reason:
+          type: [string, 'null']
+        requestId:
+          $ref: '#/components/schemas/Uuid'
+
+    AuditEventResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AuditEvent'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    AuditEventListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        meta:
+          $ref: '#/components/schemas/PageMeta'

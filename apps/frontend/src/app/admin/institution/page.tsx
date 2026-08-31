@@ -1,0 +1,17 @@
+"use client";
+import { useRef, useState, type FormEvent } from "react";
+import { CheckCircle, FloppyDisk, WarningCircle } from "@phosphor-icons/react";
+import { AdminPage } from "@/features/admin/components/admin-page-state";
+import { useAdmin } from "@/features/admin/components/admin-provider";
+import type { InstitutionConfig } from "@/features/admin/domain/types";
+
+export default function Page() {
+  const { state, saveInstitution } = useAdmin();
+  const [changes, setForm] = useState<Partial<InstitutionConfig>>({}); const form = state ? { ...state.institution, ...changes } : null; const [message, setMessage] = useState<string | null>(null); const errorRef = useRef<HTMLDivElement>(null);
+  async function submit(event: FormEvent) { event.preventDefault(); if (!form) return; setMessage(null); try { await saveInstitution(form); setMessage("Profil instansi berhasil disimpan sebagai versi baru."); } catch { requestAnimationFrame(() => errorRef.current?.focus()); } }
+  return <AdminPage title="Profil Instansi" description="Identitas instansi induk dan metadata terbatas untuk header/footer laporan resmi.">
+    {form && <form onSubmit={submit} className="surface-card p-5 sm:p-6"><div ref={errorRef} tabIndex={-1} />{message && <p role="status" className="mb-5 flex gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-success"><CheckCircle size={19} weight="fill" />{message}</p>}<div className="grid gap-5 md:grid-cols-2">{[
+      ["applicationName", "Nama aplikasi", "E-Monev"], ["agencyName", "Nama instansi", "Pemerintah Kota"], ["shortName", "Nama singkat", "Pemkot"], ["email", "Email resmi", "admin@instansi.go.id"], ["phone", "Telepon", "021..."], ["website", "Situs web", "https://..."], ["helpdesk", "Kontak helpdesk", "helpdesk@..."],
+    ].map(([key, label, placeholder]) => <label key={key} className="grid gap-1.5 text-sm font-semibold">{label}<input required={key !== "phone" && key !== "website"} type={key === "email" ? "email" : "text"} value={String(form[key as keyof InstitutionConfig])} placeholder={placeholder} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="min-h-11 rounded-lg border border-border bg-card px-3 font-normal" /></label>)}<label className="grid gap-1.5 text-sm font-semibold md:col-span-2">Alamat<textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} rows={3} className="rounded-lg border border-border p-3 font-normal" /></label><label className="grid gap-1.5 text-sm font-semibold">Header laporan<input value={form.reportHeader} onChange={(e) => setForm({ ...form, reportHeader: e.target.value })} className="min-h-11 rounded-lg border border-border px-3 font-normal" /></label><label className="grid gap-1.5 text-sm font-semibold">Footer laporan<input value={form.reportFooter} onChange={(e) => setForm({ ...form, reportFooter: e.target.value })} className="min-h-11 rounded-lg border border-border px-3 font-normal" /></label></div><div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5"><p className="flex items-center gap-2 text-xs text-muted-foreground"><WarningCircle size={17} />Perubahan dicatat ke audit trail. Versi saat ini v{form.version}.</p><button type="submit" className="flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-hover"><FloppyDisk size={19} />Simpan profil</button></div></form>}
+  </AdminPage>;
+}
