@@ -63,6 +63,9 @@ layout shift.
 - Halaman login tidak memakai application shell dan tidak menyediakan pemilih role.
 - Role berasal dari akun; ganti role hanya melalui Logout dan login ulang.
 - Header tidak menampilkan kontrol “Preview” atau dropdown role.
+- Ikon notifikasi pada top bar membuka popover melalui hover, fokus, atau klik.
+  Popover menampilkan judul, ringkasan, waktu, dan indikator terbaca yang tidak hanya
+  bergantung pada warna; data dapat berupa fixture selama backend belum tersedia.
 - Dashboard dan seluruh halaman operasional dalam role yang sama menggunakan sidebar,
   top bar, account menu, gutter, dan responsive behavior yang konsisten.
 - Logout harus membersihkan state session sebelum mengarahkan ke `/login`.
@@ -92,14 +95,35 @@ revisi, dan riwayat submission.
 
 ### Pimpinan
 
-Prioritaskan overview lintas organization, antrean review, deviasi, kelengkapan,
-evidence, permintaan revisi, verifikasi, dan laporan resmi.
+Prioritaskan overview lintas organization, pengelolaan target/pagu/threshold,
+antrean review, deviasi, kelengkapan, evidence, permintaan revisi, verifikasi,
+dan laporan resmi.
+
+Form tambah Target berlaku untuk Dimension Kinerja, Fisik, dan Keuangan dengan
+dependent selection `OPD → Kegiatan → Dimension → Indikator`. Pilihan anak
+dinonaktifkan sampai parent dipilih dan di-reset ketika parent atau Dimension
+berubah. Horizon Tahunan menyembunyikan Periode dan Value Type; horizon Periode
+mewajibkan keduanya. Satuan mengikuti Indicator, sedangkan Pagu aktif dan nominal
+ekuivalen hanya ditampilkan sebagai ringkasan untuk Dimension Keuangan. Form wajib
+memberikan feedback berhasil atau error setelah submit.
 
 ### Admin
 
-Prioritaskan master data, user dan scope, tahun/periode, target, budget version,
-import, konfigurasi threshold, serta audit. Visibilitas aksi harus tetap mengikuti
-permission API.
+Prioritaskan master data, user dan scope, tahun/periode, institution/branding,
+impor master data, serta audit. Target, budget version, dan threshold hanya
+read-only bila ditampilkan untuk audit; Admin tidak memperoleh aksi mutation.
+
+Pada halaman Master Data, OPD dipilih lebih dahulu sebelum Program, Kegiatan,
+Subkegiatan, dan Indikator ditampilkan. Scope OPD aktif harus terlihat, perubahan
+OPD harus mereset pilihan induk, dan form hanya menawarkan induk dari OPD yang
+sama. Satuan dan Sumber Dana diberi label sebagai referensi global dan tidak
+memerlukan pilihan OPD.
+
+Pada halaman Pengguna & Role, pemilih `Scope OPD` hanya ditampilkan ketika role
+yang dipilih adalah Satker. Untuk Pimpinan dan Admin, tampilkan informasi read-only
+bahwa scope Institution terpasang otomatis; jangan tampilkan pemilih OPD yang dapat
+diubah. Pergantian role harus langsung memperbarui field kondisional dan hasil simpan
+harus memiliki feedback sukses atau error.
 
 ## 7. Workflow Presentation
 
@@ -122,6 +146,13 @@ Status yang boleh ditampilkan hanya:
   beberapa error setelah submit.
 - Draft dapat disimpan sebelum lengkap sesuai business rule.
 - Sebelum submit, tampilkan checklist kelengkapan dan tautkan masalah ke field.
+- CTA `Isi realisasi` pada Monitoring Saya membuka daftar pemilihan Monitoring Item
+  dalam scope Satker; CTA tidak boleh mengarah ke satu ID item yang di-hardcode.
+- Daftar pemilihan hanya memuat item berstatus `DRAFT` atau
+  `REVISION_REQUESTED` pada Period `OPEN`. Program, Kegiatan, dan Indikator
+  ditampilkan sebagai konteks agar Satker memilih item yang tepat.
+- Navigasi kembali dari form realisasi mengarah ke Monitoring Saya dan
+  mempertahankan konteks daftar item yang dapat diisi, bukan ke detail item.
 - Nilai uang memakai format Rupiah pada tampilan, dengan nilai API sesuai kontrak.
 - Upload evidence menampilkan nama, ukuran, tipe, progres, kegagalan, dan opsi hapus.
 
@@ -130,11 +161,29 @@ Status yang boleh ditampilkan hanya:
 - Header tabel sticky untuk dataset panjang; pagination dan total hasil selalu jelas.
 - Filter aktif ditampilkan sebagai ringkasan/chip yang dapat dihapus.
 - Empty state membedakan “belum ada data” dari “tidak ada hasil filter”.
+- Tabel Riwayat Submission mempertahankan kolom Status dan menampilkan waktu
+  perubahan sebagai teks sekunder di bawah badge. Kolom Aktivitas Terakhir tidak
+  ditampilkan karena detail aksi tersedia pada timeline halaman detail.
 - Loading memakai skeleton yang mengikuti bentuk konten.
 - Chart memiliki judul, unit, legenda, tooltip, dan alternatif tabel/ringkasan.
 - Jangan merata-ratakan indikator tanpa aggregation method eksplisit.
 - Warna chart menggunakan seri terbatas dan konsisten.
 - Deviasi menampilkan Actual, Target, nilai selisih, arah indikator, dan severity.
+- Panel Anggaran pada Detail Monitoring Satker dan Detail Review Pimpinan wajib
+  membedakan Pagu dari Target Keuangan. Panel menampilkan Target Keuangan kumulatif,
+  Realisasi nominal dan persentase terhadap Pagu, Deviasi `Actual − Target`,
+  Performance Gap, serta Severity Keuangan. Target yang belum tersedia ditampilkan
+  sebagai `belum ditetapkan`, bukan `0`.
+- Halaman Laporan seluruh role tidak menampilkan pemilih jenis laporan. Filter yang
+  tersedia hanya Organization dan Periode; preview serta ekspor selalu berupa laporan
+  konsolidasi yang mencakup rekap monitoring, realisasi per Organization, target vs
+  actual, deviasi, dan kelengkapan laporan.
+- Preview PDF menggunakan simulasi halaman A4 dengan nomor halaman dan metadata.
+  Preview Excel menggunakan workbook bertab dengan sheet untuk setiap bagian laporan.
+  Tombol unduh mengikuti format preview aktif, dan keduanya memakai dataset identik.
+- Tabel Organization pada Dashboard Pimpinan tidak menampilkan kolom deviasi.
+  Organization Detail menampilkan nilai dan severity deviasi pada setiap baris
+  Kegiatan, terpisah dari status workflow, tanpa agregasi pada header Program.
 
 ## 10. Components
 

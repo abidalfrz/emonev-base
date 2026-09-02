@@ -72,7 +72,7 @@ Sebagai pengguna Satker/OPD, saya ingin melihat target unit saya dan memperbarui
 
 **Definition**
 
-Pimpinan merupakan satu role yang mencakup fungsi monitoring eksekutif, review, request revision, verify sebagai keputusan akhir, dan re-open sesuai organization scope.
+Pimpinan merupakan satu role yang mencakup fungsi monitoring eksekutif, pengelolaan target, anggaran/pagu dan threshold, review, request revision, verify sebagai keputusan akhir, dan re-open sesuai organization scope.
 
 **User Story**
 
@@ -84,6 +84,9 @@ Sebagai pimpinan, saya ingin melihat realisasi lintas unit, membandingkan target
 - Filter & drill-down.
 - Review submission.
 - Lihat target, actual, deviasi.
+- Kelola target tahunan, periodik, dan kumulatif sesuai organization scope.
+- Kelola pagu dan revisinya menggunakan versioning.
+- Kelola severity threshold dan periode berlakunya.
 - Request revision.
 - Verify sebagai keputusan akhir.
 - Re-open sesuai aturan workflow.
@@ -123,19 +126,27 @@ User + Role + Organization Scope = Effective Permission
 - Pimpinan
 - Admin
 
+### Kebijakan Organization Scope per Role
+
+- Satker wajib diberi tepat satu scope OPD aktif oleh Admin.
+- Pimpinan dan Admin tidak memilih scope secara manual; keduanya otomatis terpasang
+  pada Institution deployment dengan cakupan seluruh Organization di bawahnya.
+- Perubahan role ke Satker wajib disertai pilihan OPD. Perubahan role dari Satker ke
+  Pimpinan/Admin mengganti scope lama menjadi scope Institution secara otomatis.
+
 ### Baseline Role Capabilities
 
 | Role | Kapabilitas Utama |
 |---|---|
 | Satker/OPD | Melihat target, mengisi realisasi, menyimpan draft, submit, memperbaiki revision, resubmit, serta melihat dashboard dan laporan pada organization scope sendiri. |
-| Pimpinan | Melihat dashboard agregat dan drill-down, review submission, request revision, verify sebagai keputusan akhir, re-open, serta melihat dan mengekspor laporan sesuai organization scope. |
-| Admin | Mengelola institution, branding, user, role, organization scope, organization, master data, tahun/periode, konfigurasi, serta audit trail. |
+| Pimpinan | Mengelola target, pagu, dan threshold; melihat dashboard agregat dan drill-down; review submission, request revision, verify sebagai keputusan akhir, re-open, serta melihat dan mengekspor laporan sesuai organization scope. |
+| Admin | Mengelola institution, branding, user, role, organization scope, organization, master data, tahun/periode, konfigurasi teknis, impor master data, serta audit trail. Admin tidak mengubah target, pagu, atau threshold. |
 
 ### Contoh
 
 - Satker Dinas PUPR hanya dapat melihat dan mengubah data Dinas PUPR.
-- Pimpinan hanya dapat memonitor, review, verify, atau re-open data pada scope kewenangannya.
-- Admin mengelola konfigurasi sistem.
+- Pimpinan hanya dapat mengelola planning, memonitor, review, verify, atau re-open data pada scope kewenangannya.
+- Admin mengelola konfigurasi teknis sistem dan master data, bukan keputusan target, pagu, atau threshold.
 
 ---
 
@@ -229,6 +240,7 @@ Read-only sebagai data resmi
 Login
 → Dashboard
 → Filter Tahun/Periode/Organisasi
+→ Kelola Target/Anggaran/Threshold
 → Lihat KPI/Deviasi
 → Evaluasi/Pending Review
 → Buka Submission
@@ -280,6 +292,7 @@ meningkatkan UX, sedangkan backend tetap menjadi otoritas authorization.
 
 - Dashboard
 - Evaluasi
+- Target & Anggaran
 - Laporan
 - Profil
 
@@ -421,7 +434,7 @@ Menampilkan:
 
 ### Pimpinan
 
-→ langsung ke Dashboard atau ringkasan Pending Review.
+→ langsung ke Dashboard, ringkasan Pending Review, atau pengelolaan Target, Anggaran, dan Threshold sesuai scope.
 
 ### Admin
 
@@ -558,11 +571,16 @@ Menampilkan:
 Menampilkan:
 
 - Pagu.
-- Target.
-- Actual.
-- Deviasi.
-- Status.
+- Target, Actual, Deviasi, dan Severity Kinerja.
+- Target Keuangan kumulatif pada periode aktif.
+- Realisasi Keuangan kumulatif dalam nominal dan persentase terhadap Pagu aktif.
+- Deviasi serta Severity Keuangan yang dihitung terhadap Target Keuangan, bukan
+  terhadap Pagu.
+- Status workflow.
 - Evaluasi terakhir.
+
+Jika Target Keuangan belum ditetapkan, UI menampilkan `Target keuangan belum
+ditetapkan`; Deviasi dan Severity Keuangan menjadi `N/A` dan tidak boleh dianggap nol.
 
 **Klik detail** → tab terkait.
 
@@ -578,6 +596,27 @@ Menampilkan:
 - Pagu aktif dan nomor versinya.
 - Sumber dana optional.
 - PIC.
+
+Pimpinan menggunakan alur pembuatan Target berikut:
+
+```text
+Pilih OPD
+→ Pilih Kegiatan
+→ Pilih Dimension: Performance, Physical, atau Financial
+→ Pilih Indikator sesuai Dimension
+→ Pilih Tahun dan Target Horizon
+→ Jika Period: pilih Periode dan Value Type
+→ Masukkan nilai sesuai satuan Indikator
+→ Simpan
+```
+
+- Target `ANNUAL` tidak memiliki Periode dan Value Type.
+- Target `PERIOD` wajib memiliki Periode dan Value Type `PERIODIC` atau
+  `CUMULATIVE`.
+- Target Performance dan Physical menggunakan satuan Indicator terkait.
+- Target Financial merupakan rencana penyerapan dan berbeda dari Pagu. Jika Pagu
+  aktif tersedia, UI menampilkan estimasi nominal sebagai informasi; nilai yang
+  disimpan tetap berupa persentase.
 
 **Klik Edit Target** → form jika berhak.  
 **Klik Simpan** → validasi + audit history.
@@ -683,16 +722,18 @@ Kolom:
 
 ### Organization Table
 
-| Organization | Kinerja | Fisik | Keuangan | Deviasi | Status |
+| Organization | Fisik | Keuangan | Kelengkapan | Pending | Aksi |
 |---|---:|---:|---:|---:|---|
+
+Tabel ringkasan Organization tidak menampilkan kolom deviasi. Nilai dan severity
+deviasi ditampilkan pada setiap Kegiatan di Organization Detail agar konteks target
+dan actual tetap terlihat tanpa membuat agregasi indikator pada level Program.
 
 ### Interaction
 
-**Klik Deviasi**  
-→ daftar deviation terbesar.
-
 **Klik Organization**  
-→ Organization Detail: KPI, Program/Kegiatan, status, deviasi.
+→ Organization Detail: KPI dan Program/Kegiatan. Setiap baris Kegiatan menampilkan
+Target/Actual, nilai deviasi, severity deviasi, dan status workflow secara terpisah.
 
 **Klik Pending Review**  
 → Evaluasi terfilter `Submitted/Resubmitted`.
@@ -716,6 +757,11 @@ Kolom:
 - Severity.
 - Status.
 
+Pada Detail Review, Pimpinan juga melihat panel Keuangan yang memisahkan Pagu,
+Target Keuangan kumulatif, Realisasi Keuangan kumulatif, realisasi terhadap Pagu,
+Deviasi Keuangan, Performance Gap, dan Severity. Metadata teknis threshold tidak
+ditampilkan pada panel operasional.
+
 ### Tabs
 
 - Pending Review.
@@ -731,7 +777,9 @@ Kolom:
 
 ## 15. Laporan
 
-### MVP Report
+### MVP Report Konsolidasi
+
+Sistem menghasilkan satu laporan konsolidasi yang selalu mencakup:
 
 - Rekap Monitoring.
 - Realisasi per Organization.
@@ -739,18 +787,27 @@ Kolom:
 - Deviasi.
 - Status/Kelengkapan Pelaporan.
 
+Pengguna tidak memilih jenis laporan. Preview, PDF, dan Excel menggunakan cakupan
+bagian yang sama.
+
 ### Filter
 
-- Tahun.
-- Periode.
-- Organization.
-- Program/Kegiatan.
-- Status.
+- Organization sesuai effective scope pengguna.
+- Periode yang sudah mencakup tahun anggaran.
 
 ### Interaction
 
-**Klik Preview**  
-→ report preview.
+**Klik Preview PDF**
+
+→ simulasi halaman A4 yang menampilkan kop instansi, filter, mode data, seluruh
+bagian laporan konsolidasi, metadata, dan nomor halaman sebelum diunduh.
+
+**Klik Preview Excel**
+
+→ simulasi workbook dengan sheet Ringkasan, Realisasi Organization, Target vs
+Actual, Deviasi, Kelengkapan, dan Metadata sebelum diunduh.
+
+Preview dan file hasil ekspor wajib menggunakan dataset serta filter yang sama.
 
 **Klik Export PDF**
 
@@ -783,7 +840,7 @@ Report RKPD/DAK/Monitoring Meja/regulasi khusus → project-specific extension.
 - Nama.
 - Username/Email.
 - Role.
-- Organization Scope.
+- Organization Scope: OPD untuk Satker; Institution otomatis untuk Pimpinan/Admin.
 - Status.
 - Last Login optional.
 
@@ -794,12 +851,16 @@ Report RKPD/DAK/Monitoring Meja/regulasi khusus → project-specific extension.
 - Activate/Deactivate.
 - Reset Password.
 - Assign Role.
-- Assign Scope.
+- Assign Scope OPD hanya untuk role Satker.
 
 ### Interaction
 
 **Klik Tambah User** → form user.  
 **Klik Edit** → detail user/access.  
+**Pilih Satker** → field Scope OPD tampil dan wajib dipilih.
+
+**Pilih Pimpinan/Admin** → scope Institution terpasang otomatis dan field pemilih OPD tidak ditampilkan.
+
 **Deactivate** → login ditolak, audit history tetap ada.
 
 ---
@@ -836,6 +897,26 @@ Form:
 ---
 
 ## 18. Admin — Master Data
+
+### Scope dan Alur Navigasi
+
+Master data perencanaan dikelola dengan alur:
+
+```text
+Pilih OPD
+→ Program
+→ Kegiatan
+→ Subkegiatan
+→ Indikator
+```
+
+- Admin WAJIB memilih OPD sebelum daftar Program, Kegiatan, Subkegiatan, atau
+  Indikator ditampilkan.
+- OPD terpilih menjadi scope aktif dan harus tetap terlihat selama Admin
+  menelusuri atau mengubah hierarki tersebut.
+- Pilihan induk pada form hanya berasal dari OPD aktif.
+- Satuan dan Sumber Dana merupakan referensi global deployment dan dapat dibuka
+  tanpa memilih OPD.
 
 ### Minimum
 

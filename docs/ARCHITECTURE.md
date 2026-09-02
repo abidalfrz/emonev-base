@@ -111,8 +111,8 @@ flowchart LR
 | Actor | Interaksi Utama |
 |---|---|
 | Satker/OPD | Melihat target, mengisi realisasi, submit, memperbaiki revision, dan melihat laporan unit. |
-| Pimpinan | Dashboard agregat, review, request revision, verify sebagai keputusan akhir, re-open, dan laporan. |
-| Admin | Institution, branding, user, organization, scope, tahun/periode, master data, target/pagu, konfigurasi, dan audit. |
+| Pimpinan | Target/pagu/threshold sesuai scope, dashboard agregat, review, request revision, verify sebagai keputusan akhir, re-open, dan laporan. |
+| Admin | Institution, branding, user, organization, scope, tahun/periode, master data, konfigurasi teknis, impor master data, dan audit. |
 
 Integrasi SIPD, SIRUP, SP2D, e-SAKIP, GIS, atau SSO berada di luar baseline MVP dan harus ditambahkan melalui adapter terpisah.
 
@@ -501,7 +501,8 @@ Monitoring Item menghubungkan:
 - Workflow status.
 - Audit dan report snapshot.
 
-Monitoring Item dibentuk dari konfigurasi Admin dan tidak dibuat bebas oleh Satker ketika mengisi pelaporan.
+Monitoring Item dibentuk dari master data Admin dan baseline target/pagu Pimpinan;
+item tidak dibuat bebas oleh Satker ketika mengisi pelaporan.
 
 Unique constraint harus mencegah dua Monitoring Item aktif untuk kombinasi identitas yang sama, kecuali model deployment mendefinisikan discriminator tambahan secara eksplisit.
 
@@ -514,8 +515,8 @@ Unique constraint harus mencegah dua Monitoring Item aktif untuk kombinasi ident
 | Role Key | Hak Utama |
 |---|---|
 | `SATKER` | Target read, realization draft/update, submit/resubmit, dashboard dan report scope sendiri. |
-| `PIMPINAN` | Dashboard agregat, review, revision request, verify sebagai keputusan akhir, re-open, dan official report. |
-| `ADMIN` | Konfigurasi, user/scope, organization, period, master data, target/pagu, import, dan audit. |
+| `PIMPINAN` | Target/pagu/threshold scoped, dashboard agregat, review, revision request, verify sebagai keputusan akhir, re-open, dan official report. |
+| `ADMIN` | Konfigurasi teknis, user/scope, organization, period, master data, import master data, dan audit. |
 
 Aktivitas review, keputusan verifikasi akhir, dan executive viewing merupakan kapabilitas role `PIMPINAN`.
 
@@ -1091,7 +1092,8 @@ Jika frontend dan backend kemudian dipisah menjadi repository berbeda, kontrak O
 ### End-to-End Test
 
 ```text
-Admin setup data
+Admin setup institution, organization, period, dan master data
+→ Pimpinan menetapkan target, pagu, dan threshold
 → Satker draft dan submit
 → Pimpinan request revision
 → Satker resubmit

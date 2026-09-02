@@ -42,6 +42,7 @@ const base = (index: number, code: string, activity: string, status: SubmissionS
   budget: 4_850_000_000,
   budgetVersion: 2,
   budgetRealization: 3_210_000_000,
+  financialTarget: 70,
   status,
   allowedActions: status === "DRAFT" ? ["SUBMIT"] : status === "REVISION_REQUESTED" ? ["RESUBMIT"] : [],
   severity,
@@ -68,7 +69,7 @@ export const monitoringFixtures: MonitoringItem[] = [
   { ...base(6, "MON-2026-035", "Pemeliharaan Sarana dan Prasarana Kesehatan", "RESUBMITTED", "WARNING"), target: 68, actual: 66, periodicActual: 30, revisionNumber: 2 },
   { ...base(7, "MON-2026-058", "Pembinaan Mutu Pelayanan Kesehatan", "DRAFT", "ON_TRACK"), target: 60, actual: 62, periodicActual: 30 },
   { ...base(8, "MON-2026-021", "Pelaporan Layanan Kesehatan Triwulan I", "DRAFT", "WARNING"), periodId: closedPeriodId, period: "Triwulan I", periodState: "CLOSED", allowedActions: [], target: 50, actual: 46, periodicActual: 46 },
-  { ...base(9, "MON-2026-061", "Pemutakhiran Standar Pelayanan", "DRAFT", "CRITICAL"), target: null, targetAvailable: false, actual: 0, periodicActual: 0, narrative: "", cause: "", followUp: "", evidences: [] },
+  { ...base(9, "MON-2026-061", "Pemutakhiran Standar Pelayanan", "DRAFT", "CRITICAL"), target: null, targetAvailable: false, financialTarget: null, actual: 0, periodicActual: 0, narrative: "", cause: "", followUp: "", evidences: [] },
 ];
 
 export const monitoringItems = monitoringFixtures;

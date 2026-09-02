@@ -4,7 +4,7 @@ import type { ReviewAction, ReviewCommand, ReviewItem } from "../domain/types";
 import { DomainPreviewError } from "@/features/monitoring/domain/policy";
 import type { ReviewRepository } from "./review-repository";
 
-const storageKey = "e-monev:pimpinan-review:v1";
+const storageKey = "e-monev:pimpinan-review:v2";
 const cloneFixtures = () => structuredClone(reviewFixtures);
 
 export class MockReviewRepository implements ReviewRepository {

@@ -1,9 +1,9 @@
 "use client";
 
 import {
-  Archive, Bell, Buildings, CalendarDots, CaretDown, ChartBar, ChartLineUp,
-  ClockCounterClockwise, FileArrowUp, FileText, Gear, House, List, ListBullets,
-  ListChecks, MagnifyingGlass, ShieldCheck, SlidersHorizontal, TreeStructure, UserList, X,
+  Archive, Buildings, CalendarDots, CaretDown, ChartBar, ChartLineUp,
+  ClockCounterClockwise, FileArrowUp, FileText, House, List, ListBullets,
+  ListChecks, ShieldCheck, SlidersHorizontal, TreeStructure, UserList, X,
   type Icon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -14,14 +14,14 @@ import { homeForRole, roleLabels, type Role } from "@/features/auth/domain";
 import { RoleGuard } from "@/features/auth/role-guard";
 import { usePreviewSession } from "@/features/auth/preview-session";
 import { cn } from "@/lib/cn";
+import { NotificationPopover } from "@/components/notification-popover";
 
 interface NavItem { label: string; href: string; icon: Icon; }
-interface ShellConfig { label: string; navigation: NavItem[]; search: string; scope: string; }
+interface ShellConfig { label: string; navigation: NavItem[]; scope: string; }
 
 const shellConfig: Record<Role, ShellConfig> = {
   SATKER: {
     label: "Ruang kerja Satker",
-    search: "Cari monitoring item",
     scope: "Dinas Kesehatan · 2026 · Triwulan II",
     navigation: [
       { label: "Dashboard", href: "/satker", icon: House },
@@ -32,18 +32,17 @@ const shellConfig: Record<Role, ShellConfig> = {
   },
   PIMPINAN: {
     label: "Ruang kerja Pimpinan",
-    search: "Cari OPD atau kegiatan",
     scope: "Seluruh OPD · 2026 · Triwulan II",
     navigation: [
       { label: "Dashboard", href: "/pimpinan", icon: House },
       { label: "Antrean Review", href: "/pimpinan/review", icon: ListChecks },
       { label: "Monitoring OPD", href: "/pimpinan/organizations", icon: ChartBar },
+      { label: "Target & Anggaran", href: "/pimpinan/planning", icon: SlidersHorizontal },
       { label: "Laporan Resmi", href: "/reports", icon: FileText },
     ],
   },
   ADMIN: {
     label: "Ruang kerja Admin",
-    search: "Cari konfigurasi atau data referensi",
     scope: "Administrasi Instansi · 2026",
     navigation: [
       { label: "Ringkasan Admin", href: "/admin", icon: House },
@@ -52,7 +51,6 @@ const shellConfig: Record<Role, ShellConfig> = {
       { label: "Pengguna & Role", href: "/admin/users", icon: UserList },
       { label: "Tahun & Periode", href: "/admin/periods", icon: CalendarDots },
       { label: "Master Data", href: "/admin/master-data", icon: Archive },
-      { label: "Target & Anggaran", href: "/admin/planning", icon: SlidersHorizontal },
       { label: "Impor Data", href: "/admin/imports", icon: FileArrowUp },
       { label: "Audit Trail", href: "/admin/audit", icon: ListBullets },
       { label: "Laporan", href: "/reports", icon: FileText },
@@ -84,11 +82,9 @@ function ShellContent({ children }: { children: ReactNode }) {
     <div className="lg:pl-72">
       <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
         <button type="button" aria-label="Buka menu" className="grid size-11 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-muted lg:hidden" onClick={() => setSidebarOpen(true)}><List size={22} /></button>
-        <button type="button" className="hidden min-h-10 w-full max-w-sm items-center gap-2 rounded-lg border border-border bg-background px-3 text-left text-sm text-muted-foreground hover:border-slate-300 sm:flex"><MagnifyingGlass size={18} />{config.search}</button>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden text-xs text-muted-foreground 2xl:inline">{config.scope}</span>
-          {role === "ADMIN" && <Gear size={19} className="hidden text-primary xl:block" aria-hidden="true" />}
-          <button type="button" aria-label="Notifikasi" className="relative grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted"><Bell size={20} /><span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-destructive ring-2 ring-card" /></button>
+          <NotificationPopover role={role} />
           <details className="group relative"><summary className="flex min-h-11 list-none items-center gap-2 rounded-lg px-1.5 hover:bg-muted"><span className="grid size-9 place-items-center rounded-full bg-slate-800 text-xs font-semibold text-white">{user.initials}</span><span className="hidden text-left xl:block"><span className="block text-xs font-semibold">{user.name}</span><span className="block text-[11px] text-muted-foreground">{roleLabels[role]}</span></span><CaretDown size={14} className="text-muted-foreground" /></summary><div className="absolute right-0 top-12 w-56 rounded-xl border border-border bg-card p-2 shadow-lg"><div className="border-b border-border px-2 pb-2 pt-1"><p className="text-xs font-semibold">{user.name}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{user.organization}</p></div><button type="button" onClick={handleLogout} className="mt-1 min-h-10 w-full rounded-lg px-2 text-left text-sm font-semibold text-destructive hover:bg-red-50">Keluar</button></div></details>
         </div>
       </header>

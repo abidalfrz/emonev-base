@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { reportRows } from "../data/mock-reporting";
+import { reportJobs, reportRows } from "../data/mock-reporting";
 import { assertOfficialReport, assertReportScope, canGenerateOfficial, effectiveReportFilter, officialEligibleRows, scopeReportRows } from "./policy";
 
-const filter = { type: "MONITORING_RECAP" as const, organization: "ALL", period: "Triwulan II 2026" };
+const filter = { organization: "ALL", period: "Triwulan II 2026" };
 describe("aturan laporan Phase 5", () => {
+  it("seluruh role menggunakan laporan konsolidasi", () => { expect(reportJobs.map((job) => job.type)).toEqual(["CONSOLIDATED", "CONSOLIDATED", "CONSOLIDATED", "CONSOLIDATED"]); });
   it("dataset resmi hanya berisi Verified", () => { const rows = officialEligibleRows(reportRows, filter); expect(rows).toHaveLength(2); expect(rows.every((row) => row.status === "VERIFIED")).toBe(true); });
   it("Pimpinan dan Admin dapat membuat laporan resmi", () => { expect(canGenerateOfficial("PIMPINAN")).toBe(true); expect(canGenerateOfficial("ADMIN")).toBe(true); });
   it("Satker hanya dapat membuat preview", () => { expect(canGenerateOfficial("SATKER")).toBe(false); expect(() => assertOfficialReport("SATKER", officialEligibleRows(reportRows, filter))).toThrow(/kewenangan/); });

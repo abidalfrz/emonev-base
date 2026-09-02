@@ -18,6 +18,7 @@ export type Permission =
   | "user.manage"
   | "planning.manage"
   | "budget.manage"
+  | "threshold.manage"
   | "import.manage"
   | "audit.read"
   | "report.preview"
@@ -26,8 +27,8 @@ export type Permission =
 
 const permissions: Record<Role, readonly Permission[]> = {
   SATKER: ["dashboard.satker.read", "monitoring_item.read", "realization.save_draft", "submission.submit", "submission.resubmit", "report.preview", "report.read"],
-  PIMPINAN: ["dashboard.pimpinan.read", "monitoring_item.read", "submission.start_review", "submission.request_revision", "submission.verify", "submission.reopen", "report.preview", "report.official.generate", "report.read"],
-  ADMIN: ["admin.workspace.read", "master_data.manage", "institution.update_profile", "organization.manage", "user.manage", "planning.manage", "budget.manage", "import.manage", "audit.read", "report.preview", "report.official.generate", "report.read"],
+  PIMPINAN: ["dashboard.pimpinan.read", "monitoring_item.read", "submission.start_review", "submission.request_revision", "submission.verify", "submission.reopen", "planning.manage", "budget.manage", "threshold.manage", "report.preview", "report.official.generate", "report.read"],
+  ADMIN: ["admin.workspace.read", "master_data.manage", "institution.update_profile", "organization.manage", "user.manage", "import.manage", "audit.read", "report.preview", "report.official.generate", "report.read"],
 };
 
 export function hasPermission(role: Role, permission: Permission) { return permissions[role].includes(permission); }

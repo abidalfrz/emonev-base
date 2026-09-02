@@ -3,7 +3,7 @@ import { applyDraft, applySatkerTransition, assertSatkerMutation, DomainPreviewE
 import type { EvidenceFile, MonitoringFilters, MonitoringItem, RealizationDraftRequest } from "../domain/types";
 import type { MonitoringRepository } from "./monitoring-repository";
 
-const storageKey = "e-monev:monitoring:v4";
+const storageKey = "e-monev:monitoring:v5";
 const cloneFixtures = () => structuredClone(monitoringFixtures);
 
 export class MockMonitoringRepository implements MonitoringRepository {

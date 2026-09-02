@@ -136,13 +136,13 @@ Canonical role key: `SATKER`.
 
 ### Pimpinan
 
-Satu role yang mencakup fungsi monitoring eksekutif, dashboard agregat, drill-down, review, request revision, verify sebagai keputusan akhir, re-open, dan laporan sesuai organization scope.
+Satu role yang menetapkan target, pagu, dan threshold serta mencakup fungsi monitoring eksekutif, dashboard agregat, drill-down, review, request revision, verify sebagai keputusan akhir, re-open, dan laporan sesuai organization scope.
 
 Canonical role key: `PIMPINAN`.
 
 ### Admin
 
-Role untuk mengelola konfigurasi, user, role, organization scope, organization, periode, master data, institution/branding, serta audit trail. Admin tidak otomatis menjalankan review atau verifikasi akhir laporan.
+Role untuk mengelola konfigurasi teknis, user, role, organization scope, organization, periode, master data, institution/branding, impor master data, serta audit trail. Admin tidak mengubah target, pagu, threshold, Actual, atau keputusan verifikasi akhir laporan.
 
 Canonical role key: `ADMIN`.
 
@@ -305,6 +305,12 @@ Contoh: target pekerjaan pada Triwulan II saja adalah 30 kilometer.
 Target yang mencakup pencapaian dari awal Tahun Anggaran sampai akhir Period terkait.
 
 Contoh: target sampai Triwulan II adalah 55 kilometer.
+
+### Financial Target — Target Keuangan
+
+Persentase rencana penyerapan anggaran yang ditetapkan Pimpinan untuk satu
+Kegiatan dan Period. Target Keuangan dinilai terhadap Financial Actual pada
+periode dan Value Type yang sama. Target ini terpisah dari Pagu dan Budget Version.
 
 ### Budget — Pagu/Anggaran
 

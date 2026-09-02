@@ -356,7 +356,8 @@ Read, dashboard, dan report tetap tersedia sesuai authorization.
 ### Koreksi setelah Period CLOSED
 
 ```text
-Admin Re-open Period dengan reason
+Admin menyiapkan master data dan Re-open Period dengan reason
+→ Pimpinan memastikan Target, Pagu, dan Threshold sesuai scope
 → Period OPEN
 → Pimpinan/Admin Re-open Submission Verified dengan reason
 → Revision Requested

@@ -6,7 +6,7 @@ import { useAdmin } from "@/features/admin/components/admin-provider";
 
 export default function Page() {
   const { state } = useAdmin();
-  return <AdminPage title="Ringkasan Admin" description="Kelola konfigurasi dasar, data referensi, serta jejak audit. Admin tidak dapat mengubah realisasi atau memverifikasi laporan.">
+  return <AdminPage title="Ringkasan Admin" description="Kelola konfigurasi teknis, data referensi, serta jejak audit. Admin tidak dapat mengubah target, pagu, threshold, realisasi, atau memverifikasi laporan.">
     {state && <><section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
       { label: "Organisasi aktif", value: state.organizations.filter((x) => x.status === "ACTIVE").length, Icon: Buildings, href: "/admin/organizations" },
       { label: "Pengguna aktif", value: state.users.filter((x) => x.status === "ACTIVE").length, Icon: Users, href: "/admin/users" },

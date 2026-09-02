@@ -25,6 +25,9 @@ describe("RBAC frontend preview", () => {
     expect(hasPermission("PIMPINAN", "submission.verify")).toBe(true);
     expect(hasPermission("PIMPINAN", "submission.reopen")).toBe(true);
     expect(hasPermission("PIMPINAN", "realization.save_draft")).toBe(false);
+    expect(hasPermission("PIMPINAN", "planning.manage")).toBe(true);
+    expect(hasPermission("PIMPINAN", "budget.manage")).toBe(true);
+    expect(hasPermission("PIMPINAN", "threshold.manage")).toBe(true);
   });
 
   it("Admin dapat mengelola konfigurasi tanpa kewenangan workflow", () => {
@@ -32,6 +35,9 @@ describe("RBAC frontend preview", () => {
     expect(hasPermission("ADMIN", "master_data.manage")).toBe(true);
     expect(hasPermission("ADMIN", "submission.verify")).toBe(false);
     expect(hasPermission("ADMIN", "realization.save_draft")).toBe(false);
+    expect(hasPermission("ADMIN", "planning.manage")).toBe(false);
+    expect(hasPermission("ADMIN", "budget.manage")).toBe(false);
+    expect(hasPermission("ADMIN", "threshold.manage")).toBe(false);
   });
 
   it("semua role dapat membuka laporan sesuai capability masing-masing", () => {

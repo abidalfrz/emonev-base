@@ -42,6 +42,7 @@ function base(index: number, organizationIndex: number, activity: string, status
     budget: 1_500_000_000 + index * 375_000_000,
     budgetVersion: 2,
     budgetRealization: 980_000_000 + index * 210_000_000,
+    financialTarget: 70,
     status,
     allowedActions: actions(status),
     severity,

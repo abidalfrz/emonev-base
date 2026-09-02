@@ -30,6 +30,7 @@ Preview default tersedia pada `http://localhost:3000` dan memakai
 | `/login` | Login username/email dan password; role ditentukan akun dan tidak ada role selector. |
 | `/satker` | Dashboard Satker di dalam shared application shell. |
 | `/monitoring` | Worklist terpadu Satker untuk pemantauan, pengisian realisasi, Draft, Submit, dan Resubmit. |
+| `/monitoring?actionable=1` | Pemilih Monitoring Item yang dapat diisi: hanya Draft/Revision Requested pada Period Open. |
 | `/submissions` | Riwayat Submission Satker lintas Monitoring Item. |
 | `/monitoring/{monitoringItemId}` | Detail target, actual, deviasi, anggaran, evidence, dan riwayat. |
 | `/monitoring/{monitoringItemId}/realisasi` | Simpan Draft, Submit, atau Resubmit sesuai `allowedActions`. |
@@ -38,13 +39,13 @@ Preview default tersedia pada `http://localhost:3000` dan memakai
 | `/pimpinan/review/{monitoringItemId}` | Evaluasi, Start Review, Request Revision, Verify, Re-open, dan timeline. |
 | `/pimpinan/organizations` | Daftar Organization dalam effective scope Pimpinan. |
 | `/pimpinan/organizations/{organizationId}` | Drill-down Institution → Organization → Program/Kegiatan → Monitoring Item. |
+| `/pimpinan/planning` | Pimpinan mengubah Target, membuat revisi pagu, dan mengatur severity threshold sesuai scope. |
 | `/admin` | Ringkasan konfigurasi dan aktivitas audit terbaru. |
 | `/admin/institution` | Profil instansi serta header/footer laporan. |
 | `/admin/organizations` | Hierarki Organization dan aktivasi/nonaktivasi. |
 | `/admin/users` | Penetapan role dan Organization Scope pengguna. |
 | `/admin/periods` | Tahun anggaran, buka/tutup, dan re-open periode dengan alasan. |
 | `/admin/master-data` | Program, Kegiatan, Subkegiatan, Indikator, Satuan, dan Sumber Dana. |
-| `/admin/planning` | Target Annual/Period, history versi pagu, dan severity threshold. |
 | `/admin/imports` | Upload metadata, validasi, preview error, dan konfirmasi impor. |
 | `/admin/audit` | Filter dan detail audit event append-only. |
 | `/reports` | Modul laporan role-aware: scope Satker, laporan resmi Pimpinan, dan laporan administratif. |
@@ -92,6 +93,12 @@ keamanan atau session produksi. Logout menghapus state ini sebelum kembali ke `/
 
 State tambahan:
 
+- Tombol `Isi realisasi` membuka `/monitoring?actionable=1`, bukan satu item
+  tertentu. Satker memilih Monitoring Item berdasarkan konteks Program, Kegiatan,
+  dan Indikator sebelum membuka form.
+- Tombol kembali dari form mengarah ke daftar item yang dapat diisi pada
+  Monitoring Saya. URL form yang dibuka langsung tetap aman dan menampilkan
+  mode read-only bila status item sudah tidak dapat diedit.
 - Empty hasil filter: gunakan pencarian yang tidak cocok.
 - Empty dataset: `/monitoring?scenario=empty`.
 - API-style error: `/monitoring?scenario=error`.
@@ -140,14 +147,18 @@ yang berbeda tidak dirata-ratakan secara langsung.
 - Evidence API belum terdapat pada kontrak OpenAPI; HTTP adapter menolak operasi tersebut
   secara eksplisit sampai kontrak ditambahkan pada phase integrasi.
 
-## Skenario Admin dan Reporting
+## Skenario Pimpinan, Admin, dan Reporting
+
+- `/pimpinan/planning` menyediakan perubahan Target dengan version/reason, revisi
+  pagu append-only, serta Threshold dengan version, tanggal berlaku, dan alasan.
+- Seluruh mutation planning dilakukan sebagai Pimpinan dan dibatasi Organization Scope.
 
 - Route `/admin/*` hanya terbuka untuk role Admin; Admin tidak memperoleh aksi edit
-  Actual, review, revision, verify, atau re-open submission.
+  Target, pagu, threshold, Actual, review, revision, verify, atau re-open submission.
 - Root Institution tidak dapat dinonaktifkan, sedangkan Organization turunan tetap
   mempertahankan histori ketika dinonaktifkan.
 - Re-open Period memerlukan alasan; event baru ditambahkan ke audit trail.
-- Revisi pagu selalu membuat `versionNumber` baru dan menjaga seluruh versi lama.
+- Revisi pagu oleh Pimpinan selalu membuat `versionNumber` baru dan menjaga seluruh versi lama.
 - Import mendukung CSV/XLSX dengan dua skenario preview: default memuat baris valid,
   error, dan duplikat; opsi simulasi bersih memungkinkan konfirmasi berhasil.
 - Audit menyediakan filter, event detail, previous/new value, reason, dan request ID

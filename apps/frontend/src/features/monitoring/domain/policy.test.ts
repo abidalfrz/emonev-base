@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { monitoringFixtures } from "../data/mock-monitoring";
-import { applyDraft, applySatkerTransition, assertSatkerMutation, canSubmit, getAllowedActions, getCompleteness, getCompletenessChecks, getEffectiveSeverity } from "./policy";
+import { applyDraft, applySatkerTransition, assertSatkerMutation, canSubmit, getAllowedActions, getCompleteness, getCompletenessChecks, getEffectiveSeverity, getFinancialCalculation, isSatkerEditable } from "./policy";
 
 const fixture = (code: string) => structuredClone(monitoringFixtures.find((item) => item.code === code)!);
 
@@ -20,6 +20,13 @@ describe("Satker monitoring policy", () => {
     const closed = fixture("MON-2026-021");
     expect(getAllowedActions(closed)).toEqual([]);
     expect(() => assertSatkerMutation(closed, "SAVE_DRAFT")).toThrow("Periode telah ditutup");
+  });
+
+  it("hanya menawarkan item Draft atau Revision Requested pada periode Open", () => {
+    expect(isSatkerEditable(fixture("MON-2026-052"))).toBe(true);
+    expect(isSatkerEditable(fixture("MON-2026-044"))).toBe(true);
+    expect(isSatkerEditable(fixture("MON-2026-041"))).toBe(false);
+    expect(isSatkerEditable(fixture("MON-2026-021"))).toBe(false);
   });
 
   it("mengembalikan error target ketika baseline tidak tersedia", () => {
@@ -67,5 +74,32 @@ describe("Satker monitoring policy", () => {
     });
     expect(updated.severity).toBe("ON_TRACK");
     expect(canSubmit(updated)).toBe(true);
+  });
+
+  it("menghitung target, realisasi, deviasi, dan severity keuangan secara terpisah", () => {
+    const calculation = getFinancialCalculation({
+      budget: 4_850_000_000,
+      budgetRealization: 3_210_000_000,
+      financialTarget: 70,
+    });
+
+    expect(calculation.actual).toBeCloseTo(66.19, 2);
+    expect(calculation.deviation).toBeCloseTo(-3.81, 2);
+    expect(calculation.performanceGap).toBeCloseTo(-5.45, 2);
+    expect(calculation.severity).toBe("WARNING");
+  });
+
+  it("tidak membuat deviasi semu ketika target keuangan belum ditetapkan", () => {
+    expect(getFinancialCalculation({
+      budget: 1_000_000_000,
+      budgetRealization: 500_000_000,
+      financialTarget: null,
+    })).toEqual({
+      target: null,
+      actual: 50,
+      deviation: null,
+      performanceGap: null,
+      severity: null,
+    });
   });
 });

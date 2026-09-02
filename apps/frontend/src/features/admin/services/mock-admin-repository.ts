@@ -1,10 +1,10 @@
 import { DomainPreviewError } from "@/features/monitoring/domain/policy";
 import { adminFixture } from "../data/mock-admin";
-import { canConfirmImport, reviseBudget, transitionPeriod, updateThreshold, validateInstitution, validateMasterRecord } from "../domain/policy";
-import type { AdminState, AuditEvent, ImportResourceType, InstitutionConfig, MasterKind } from "../domain/types";
+import { canConfirmImport, resolveUserOrganizationAccess, reviseBudget, transitionPeriod, updateTarget, updateThreshold, validateInstitution, validateMasterRecord, validateTargetCreate } from "../domain/policy";
+import type { AdminState, AuditEvent, ImportResourceType, InstitutionConfig, MasterKind, MasterRecordInput, TargetCreateInput, UserAccessUpdateInput } from "../domain/types";
 import type { AdminRepository } from "./admin-repository";
 
-const storageKey = "e-monev:admin:v1";
+const storageKey = "e-monev:admin:v6";
 const cloneFixture = () => structuredClone(adminFixture);
 
 export class MockAdminRepository implements AdminRepository {
@@ -16,11 +16,88 @@ export class MockAdminRepository implements AdminRepository {
   async getState() { return structuredClone(this.state); }
   async saveInstitution(input: InstitutionConfig) { const errors = validateInstitution(input); if (Object.keys(errors).length) throw new DomainPreviewError("VALIDATION_FAILED", Object.values(errors)[0]); const next = { ...input, version: this.state.institution.version + 1 }; return this.commit({ ...this.state, institution: next, auditEvents: [this.event("INSTITUTION_PROFILE_UPDATED", "Institution", "org-root", this.state.institution as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>), ...this.state.auditEvents] }); }
   async toggleOrganization(id: string) { const current = this.state.organizations.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Organization tidak ditemukan."); if (current.parentId === null) throw new DomainPreviewError("VALIDATION_FAILED", "Institution root tidak dapat dinonaktifkan."); const status = current.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"; return this.commit({ ...this.state, organizations: this.state.organizations.map((item) => item.id === id ? { ...item, status } : item), auditEvents: [this.event(`ORGANIZATION_${status === "ACTIVE" ? "ACTIVATED" : "DEACTIVATED"}`, "Organization", id, { status: current.status }, { status }), ...this.state.auditEvents] }); }
-  async updateUser(id: string, input: { role?: "SATKER" | "PIMPINAN" | "ADMIN"; scopeIds?: string[]; active?: boolean }) { const current = this.state.users.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "User tidak ditemukan."); if (input.scopeIds && input.scopeIds.length === 0) throw new DomainPreviewError("VALIDATION_FAILED", "Organization Scope tidak boleh kosong."); const next = { ...current, role: input.role ?? current.role, scopeIds: input.scopeIds ?? current.scopeIds, status: input.active === undefined ? current.status : input.active ? "ACTIVE" as const : "INACTIVE" as const }; return this.commit({ ...this.state, users: this.state.users.map((item) => item.id === id ? next : item), auditEvents: [this.event("USER_ACCESS_UPDATED", "User", id, { role: current.role, scopeIds: current.scopeIds, status: current.status }, { role: next.role, scopeIds: next.scopeIds, status: next.status }), ...this.state.auditEvents] }); }
+  async updateUser(id: string, input: UserAccessUpdateInput) {
+    const current = this.state.users.find((item) => item.id === id);
+    if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "User tidak ditemukan.");
+    const role = input.role ?? current.role;
+    const access = resolveUserOrganizationAccess(
+      role,
+      input.scopeIds ?? current.scopeIds,
+      this.state.organizations,
+    );
+    const next = {
+      ...current,
+      role,
+      ...access,
+      status: input.active === undefined
+        ? current.status
+        : input.active
+          ? "ACTIVE" as const
+          : "INACTIVE" as const,
+    };
+    return this.commit({
+      ...this.state,
+      users: this.state.users.map((item) => item.id === id ? next : item),
+      auditEvents: [
+        this.event(
+          "USER_ACCESS_UPDATED",
+          "User",
+          id,
+          { role: current.role, scopeIds: current.scopeIds, scopeMode: current.scopeMode, status: current.status },
+          { role: next.role, scopeIds: next.scopeIds, scopeMode: next.scopeMode, status: next.status },
+        ),
+        ...this.state.auditEvents,
+      ],
+    });
+  }
   async transitionPeriod(id: string, action: "OPEN" | "CLOSE" | "REOPEN", reason?: string) { const current = this.state.periods.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Period tidak ditemukan."); const next = transitionPeriod(current, action, reason); return this.commit({ ...this.state, periods: this.state.periods.map((item) => item.id === id ? next : item), auditEvents: [this.event(`PERIOD_${action === "CLOSE" ? "CLOSED" : action === "REOPEN" ? "REOPENED" : "OPENED"}`, "Period", id, { state: current.state }, { state: next.state }, reason), ...this.state.auditEvents] }); }
-  async addMasterRecord(input: { kind: MasterKind; code: string; name: string }) { validateMasterRecord(input); if (this.state.masterRecords.some((item) => item.kind === input.kind && item.code.toLocaleLowerCase() === input.code.trim().toLocaleLowerCase())) throw new DomainPreviewError("DUPLICATE_RESOURCE", "Kode sudah digunakan pada jenis master data tersebut."); const record = { id: crypto.randomUUID(), kind: input.kind, code: input.code.trim(), name: input.name.trim(), status: "ACTIVE" as const }; return this.commit({ ...this.state, masterRecords: [...this.state.masterRecords, record], auditEvents: [this.event("MASTER_DATA_CREATED", input.kind, record.id, null, record), ...this.state.auditEvents] }); }
+  async addMasterRecord(input: MasterRecordInput) {
+    validateMasterRecord(input);
+    if (input.organizationId && !this.state.organizations.some((item) => item.id === input.organizationId && item.label === "OPD")) throw new DomainPreviewError("ORGANIZATION_SCOPE_DENIED", "OPD tidak ditemukan dalam scope administrasi.");
+    const parent = input.parentId ? this.state.masterRecords.find((item) => item.id === input.parentId) : undefined;
+    if (input.parentId && (!parent || parent.organizationId !== input.organizationId)) throw new DomainPreviewError("VALIDATION_FAILED", "Data induk tidak berada pada OPD yang dipilih.");
+    const expectedParentKinds: Partial<Record<MasterKind, MasterKind>> = { ACTIVITY: "PROGRAM", SUBACTIVITY: "ACTIVITY", INDICATOR: "SUBACTIVITY" };
+    const expectedParentKind = expectedParentKinds[input.kind];
+    if (parent && parent.kind !== expectedParentKind) throw new DomainPreviewError("VALIDATION_FAILED", "Jenis data induk tidak sesuai dengan hierarki master data.");
+    const duplicate = this.state.masterRecords.some((item) => item.kind === input.kind
+      && item.organizationId === input.organizationId
+      && item.code.toLocaleLowerCase("id-ID") === input.code.trim().toLocaleLowerCase("id-ID"));
+    if (duplicate) throw new DomainPreviewError("DUPLICATE_RESOURCE", "Kode sudah digunakan pada jenis master data dan OPD tersebut.");
+    const record = { id: crypto.randomUUID(), ...input, code: input.code.trim(), name: input.name.trim(), status: "ACTIVE" as const };
+    return this.commit({ ...this.state, masterRecords: [...this.state.masterRecords, record], auditEvents: [this.event("MASTER_DATA_CREATED", input.kind, record.id, null, record), ...this.state.auditEvents] });
+  }
+  async createTarget(input: TargetCreateInput) {
+    validateTargetCreate(input);
+    const organization = this.state.organizations.find((item) => item.id === input.organizationId && item.label === "OPD" && item.status === "ACTIVE");
+    const activity = this.state.masterRecords.find((item) => item.id === input.activityId && item.kind === "ACTIVITY" && item.organizationId === input.organizationId && item.status === "ACTIVE");
+    const indicator = this.state.masterRecords.find((item) => item.id === input.indicatorId && item.kind === "INDICATOR" && item.organizationId === input.organizationId && item.dimension === input.dimension && item.status === "ACTIVE");
+    const fiscalYear = this.state.fiscalYears.find((item) => item.id === input.fiscalYearId);
+    const period = input.periodId ? this.state.periods.find((item) => item.id === input.periodId && item.fiscalYearId === input.fiscalYearId) : undefined;
+    const indicatorParent = indicator ? this.state.masterRecords.find((item) => item.id === indicator.parentId) : undefined;
+    if (!organization || !activity || !indicator || !fiscalYear) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Scope atau referensi target tidak ditemukan.");
+    if (input.periodId && !period) throw new DomainPreviewError("VALIDATION_FAILED", "Periode tidak berada pada tahun anggaran yang dipilih.");
+    if (!indicatorParent || indicatorParent.parentId !== activity.id) throw new DomainPreviewError("VALIDATION_FAILED", "Indikator tidak berada di bawah kegiatan yang dipilih.");
+    const duplicate = this.state.targets.some((target) => target.organizationId === input.organizationId
+      && target.indicatorId === input.indicatorId
+      && target.fiscalYearId === input.fiscalYearId
+      && target.periodId === input.periodId
+      && target.dimension === input.dimension
+      && target.valueType === input.valueType);
+    if (duplicate) throw new DomainPreviewError("DUPLICATE_RESOURCE", "Target untuk indikator, periode, dan sifat nilai tersebut sudah tersedia.");
+    const target = {
+      id: crypto.randomUUID(),
+      ...input,
+      organization: organization.name,
+      activity: activity.name,
+      indicator: indicator.name,
+      period: period?.name ?? null,
+      version: 1,
+    };
+    return this.commit({ ...this.state, targets: [...this.state.targets, target], auditEvents: [{ ...this.event("TARGET_CREATED", "Target", target.id, null, target), actor: "Arif Pratama" }, ...this.state.auditEvents] });
+  }
+  async updateTarget(id: string, expectedVersion: number, value: number, reason: string) { const current = this.state.targets.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Target tidak ditemukan."); const next = updateTarget(current, expectedVersion, value, reason); return this.commit({ ...this.state, targets: this.state.targets.map((item) => item.id === id ? next : item), auditEvents: [{ ...this.event("TARGET_UPDATED", "Target", id, { value: current.value, version: current.version }, { value: next.value, version: next.version }, reason), actor: "Arif Pratama" }, ...this.state.auditEvents] }); }
   async reviseBudget(id: string, expectedVersion: number, amount: number, reason: string) { const current = this.state.budgets.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Budget tidak ditemukan."); const next = reviseBudget(current, expectedVersion, amount, reason); return this.commit({ ...this.state, budgets: this.state.budgets.map((item) => item.id === id ? next : item), auditEvents: [this.event("BUDGET_REVISED", "Budget", id, { versionNumber: expectedVersion, amount: current.versions.at(-1)?.amount }, { versionNumber: next.versions.at(-1)?.versionNumber, amount }, reason), ...this.state.auditEvents] }); }
-  async saveThreshold(id: string, warningGap: number, criticalGap: number) { const current = this.state.thresholds.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Threshold tidak ditemukan."); const next = updateThreshold(current, warningGap, criticalGap); return this.commit({ ...this.state, thresholds: this.state.thresholds.map((item) => item.id === id ? next : item), auditEvents: [this.event("SEVERITY_THRESHOLD_UPDATED", "SeverityThreshold", id, { warningGap: current.warningGap, criticalGap: current.criticalGap }, { warningGap, criticalGap }), ...this.state.auditEvents] }); }
+  async saveThreshold(id: string, expectedVersion: number, warningGap: number, criticalGap: number, effectiveFrom: string, reason: string) { const current = this.state.thresholds.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Threshold tidak ditemukan."); const next = updateThreshold(current, expectedVersion, warningGap, criticalGap, effectiveFrom, reason); return this.commit({ ...this.state, thresholds: this.state.thresholds.map((item) => item.id === id ? next : item), auditEvents: [{ ...this.event("SEVERITY_THRESHOLD_UPDATED", "SeverityThreshold", id, { warningGap: current.warningGap, criticalGap: current.criticalGap, effectiveFrom: current.effectiveFrom, version: current.version }, { warningGap, criticalGap, effectiveFrom, version: next.version }, reason), actor: "Arif Pratama" }, ...this.state.auditEvents] }); }
   async uploadImport(resourceType: ImportResourceType, fileName: string, clean = false) { if (!/\.(csv|xlsx)$/i.test(fileName)) throw new DomainPreviewError("VALIDATION_FAILED", "File import harus berformat CSV atau XLSX."); const rows = clean ? [{ rowNumber: 2, valid: true, values: { code: "PRG-100", name: "Program Ketahanan Pangan" }, errors: [] }, { rowNumber: 3, valid: true, values: { code: "PRG-101", name: "Program Pengendalian Inflasi" }, errors: [] }] : [{ rowNumber: 2, valid: true, values: { code: "PRG-100", name: "Program Ketahanan Pangan" }, errors: [] }, { rowNumber: 3, valid: false, values: { code: "", name: "Program tanpa kode" }, errors: [{ rowNumber: 3, field: "code", problem: "Nilai wajib kosong", expectedCorrection: "Isi kode unik, misalnya PRG-101" }] }, { rowNumber: 4, valid: false, values: { code: "1.02.01", name: "Duplikat program" }, errors: [{ rowNumber: 4, field: "code", problem: "Kode sudah tersedia", expectedCorrection: "Gunakan kode lain atau perbarui data melalui menu Master Data" }] }]; const job = { id: crypto.randomUUID(), resourceType, fileName, status: "READY_FOR_PREVIEW" as const, totalRows: rows.length, validRows: rows.filter((row) => row.valid).length, errorRows: rows.filter((row) => !row.valid).length, duplicateRows: clean ? 0 : 1, previewVersion: crypto.randomUUID(), rows, createdAt: new Date().toISOString() }; return this.commit({ ...this.state, imports: [job, ...this.state.imports] }); }
   async confirmImport(id: string, previewVersion: string) { const current = this.state.imports.find((item) => item.id === id); if (!current) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Import job tidak ditemukan."); if (current.previewVersion !== previewVersion) throw new DomainPreviewError("CONCURRENCY_CONFLICT", "Preview import telah berubah. Jalankan validasi ulang."); if (!canConfirmImport(current)) throw new DomainPreviewError("VALIDATION_FAILED", "Tidak ada baris valid yang dapat diimpor."); const next = { ...current, status: "COMPLETED" as const }; return this.commit({ ...this.state, imports: this.state.imports.map((item) => item.id === id ? next : item), auditEvents: [this.event("IMPORT_CONFIRMED", "ImportJob", id, { status: current.status }, { status: next.status, importedRows: next.validRows }), ...this.state.auditEvents] }); }
   async reset() { return this.commit(cloneFixture()); }

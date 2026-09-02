@@ -201,7 +201,10 @@ export interface paths {
         /** Mencari dan memfilter user. */
         get: operations["listUsers"];
         put?: never;
-        /** Membuat user dengan satu role baseline dan organization scope. */
+        /**
+         * Membuat user dengan satu role baseline dan scope sesuai role.
+         * @description Scope OPD wajib untuk SATKER. PIMPINAN dan ADMIN otomatis memakai root Institution deployment.
+         */
         post: operations["createUser"];
         delete?: never;
         options?: never;
@@ -288,7 +291,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Mengubah role user ke salah satu dari tiga role baseline. */
+        /**
+         * Mengubah role user ke salah satu dari tiga role baseline.
+         * @description Perubahan role menormalkan scope. Saat role menjadi SATKER, organizationScopeId wajib dikirim. PIMPINAN dan ADMIN otomatis memakai root Institution.
+         */
         put: operations["updateUserRole"];
         post?: never;
         delete?: never;
@@ -305,7 +311,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Mengganti daftar organization scope user. */
+        /**
+         * Mengganti scope OPD user Satker.
+         * @description Hanya berlaku untuk role SATKER dan menerima tepat satu OPD aktif. Scope PIMPINAN dan ADMIN terpasang otomatis pada root Institution.
+         */
         put: operations["updateUserOrganizationScopes"];
         post?: never;
         delete?: never;
@@ -959,7 +968,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/targets": {
+    "/pimpinan/targets": {
         parameters: {
             query?: never;
             header?: never;
@@ -977,7 +986,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/targets/{targetId}": {
+    "/pimpinan/targets/{targetId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -995,7 +1004,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/budgets": {
+    "/pimpinan/budgets": {
         parameters: {
             query?: never;
             header?: never;
@@ -1013,7 +1022,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/budgets/{budgetId}/versions": {
+    "/pimpinan/budgets/{budgetId}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -1030,7 +1039,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/budgets/{budgetId}/revisions": {
+    "/pimpinan/budgets/{budgetId}/revisions": {
         parameters: {
             query?: never;
             header?: never;
@@ -1041,6 +1050,40 @@ export interface paths {
         put?: never;
         /** Membuat Budget Version baru tanpa menimpa versi lama. */
         post: operations["reviseBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/severity-thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mendapatkan threshold severity yang berlaku dalam Organization Scope Pimpinan. */
+        get: operations["listSeverityThresholds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/severity-thresholds/{thresholdId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Memperbarui threshold severity dengan periode berlaku dan audit. */
+        put: operations["updateSeverityThreshold"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1533,14 +1576,17 @@ export interface components {
         Severity: "ON_TRACK" | "WARNING" | "CRITICAL";
         /** @enum {string} */
         SubmissionStatus: "DRAFT" | "SUBMITTED" | "IN_REVIEW" | "REVISION_REQUESTED" | "RESUBMITTED" | "VERIFIED";
-        /** @enum {string} */
-        ReportType: "MONITORING_RECAP" | "REALIZATION_BY_ORGANIZATION" | "TARGET_VS_ACTUAL" | "DEVIATION" | "REPORTING_COMPLETENESS";
+        /**
+         * @description Laporan konsolidasi yang mencakup seluruh bagian laporan baseline.
+         * @enum {string}
+         */
+        ReportType: "CONSOLIDATED";
         /** @enum {string} */
         ReportFormat: "PDF" | "EXCEL";
         /** @enum {string} */
         JobStatus: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
         /** @enum {string} */
-        ImportResourceType: "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES" | "TARGETS" | "INITIAL_BUDGETS";
+        ImportResourceType: "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES";
         RequestMeta: {
             requestId: components["schemas"]["Uuid"];
         };
@@ -1707,7 +1753,8 @@ export interface components {
             /** Format: email */
             email?: string | null;
             role: components["schemas"]["RoleKey"];
-            organizationScopeIds: components["schemas"]["Uuid"][];
+            /** @description Wajib berisi tepat satu OPD aktif untuk SATKER. Diabaikan dan dinormalisasi ke root Institution untuk PIMPINAN/ADMIN. */
+            organizationScopeIds?: components["schemas"]["Uuid"][];
         };
         UserUpdateRequest: {
             version: number;
@@ -1719,9 +1766,15 @@ export interface components {
         UserRoleUpdateRequest: {
             version: number;
             role: components["schemas"]["RoleKey"];
+            /**
+             * Format: uuid
+             * @description Wajib berupa OPD aktif ketika role SATKER; diabaikan untuk PIMPINAN dan ADMIN.
+             */
+            organizationScopeId?: string | null;
         };
         UserScopesUpdateRequest: {
             version: number;
+            /** @description Tepat satu scope OPD aktif untuk user SATKER. */
             organizationScopeIds: components["schemas"]["Uuid"][];
         };
         UserResponse: {
@@ -1838,6 +1891,7 @@ export interface components {
         };
         Program: {
             id: components["schemas"]["Uuid"];
+            organizationId: components["schemas"]["Uuid"];
             code: string;
             name: string;
             description?: string | null;
@@ -1845,6 +1899,7 @@ export interface components {
             version: number;
         };
         ProgramWriteRequest: {
+            organizationId: components["schemas"]["Uuid"];
             code: string;
             name: string;
             description?: string | null;
@@ -1972,6 +2027,7 @@ export interface components {
             periodId: string | null;
             dimension: components["schemas"]["Dimension"];
             valueType: components["schemas"]["ValueType"] | null;
+            /** @description Untuk dimension FINANCIAL, nilai adalah persentase target penyerapan 0–100 dan bukan nilai Pagu. */
             value: components["schemas"]["Decimal"];
             version: number;
         };
@@ -1988,6 +2044,7 @@ export interface components {
         } & (unknown & unknown);
         TargetUpdateRequest: components["schemas"]["TargetWriteRequest"] & {
             version: number;
+            reason: string;
         };
         TargetResponse: {
             data: components["schemas"]["Target"];
@@ -2068,6 +2125,38 @@ export interface components {
         BudgetVersionListResponse: {
             data: components["schemas"]["BudgetVersion"][];
             meta: components["schemas"]["RequestMeta"];
+        };
+        SeverityThreshold: {
+            id: components["schemas"]["Uuid"];
+            organizationId: components["schemas"]["Uuid"];
+            dimension: components["schemas"]["Dimension"];
+            /** Format: uuid */
+            indicatorId?: string | null;
+            warningGap: components["schemas"]["Decimal"];
+            criticalGap: components["schemas"]["Decimal"];
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo?: string | null;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SeverityThresholdUpdateRequest: {
+            warningGap: components["schemas"]["Decimal"];
+            criticalGap: components["schemas"]["Decimal"];
+            /** Format: date */
+            effectiveFrom: string;
+            reason: string;
+            version: number;
+        };
+        SeverityThresholdResponse: {
+            data: components["schemas"]["SeverityThreshold"];
+            meta: components["schemas"]["RequestMeta"];
+        };
+        SeverityThresholdListResponse: {
+            data: components["schemas"]["SeverityThreshold"][];
+            meta: components["schemas"]["PageMeta"];
         };
         Calculation: {
             dimension: components["schemas"]["Dimension"];
@@ -3482,10 +3571,12 @@ export interface operations {
     };
     listPrograms: {
         parameters: {
-            query?: {
+            query: {
                 page?: components["parameters"]["Page"];
                 pageSize?: components["parameters"]["PageSize"];
                 search?: components["parameters"]["Search"];
+                /** @description OPD aktif yang menjadi scope daftar Program. */
+                organizationId: components["schemas"]["Uuid"];
                 status?: components["schemas"]["ActiveStatus"];
             };
             header?: never;
@@ -4584,6 +4675,63 @@ export interface operations {
                     "application/json": components["schemas"]["BudgetVersionResponse"];
                 };
             };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listSeverityThresholds: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+                organizationId?: components["schemas"]["Uuid"];
+                dimension?: components["schemas"]["Dimension"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar threshold sesuai scope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeverityThresholdListResponse"];
+                };
+            };
+        };
+    };
+    updateSeverityThreshold: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                thresholdId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeverityThresholdUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Threshold diperbarui. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeverityThresholdResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
         };

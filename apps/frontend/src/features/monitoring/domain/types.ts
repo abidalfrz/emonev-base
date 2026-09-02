@@ -51,6 +51,7 @@ export interface MonitoringItem {
   budget: number;
   budgetVersion: number;
   budgetRealization: number;
+  financialTarget: number | null;
   status: SubmissionStatus;
   allowedActions: AllowedAction[];
   severity: Severity;
@@ -80,4 +81,12 @@ export interface CompletenessCheck {
   complete: boolean;
   fieldHref?: string;
   required: boolean;
+}
+
+export interface FinancialCalculation {
+  target: number | null;
+  actual: number | null;
+  deviation: number | null;
+  performanceGap: number | null;
+  severity: Severity | null;
 }

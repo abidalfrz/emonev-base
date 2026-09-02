@@ -4,7 +4,7 @@ import { CheckCircle, FileArrowUp, FileXls, WarningCircle } from "@phosphor-icon
 import { AdminPage } from "@/features/admin/components/admin-page-state";
 import { useAdmin } from "@/features/admin/components/admin-provider";
 import type { ImportResourceType } from "@/features/admin/domain/types";
-const resources: [ImportResourceType, string][] = [["ORGANIZATIONS", "Organisasi"], ["PROGRAMS", "Program"], ["ACTIVITIES", "Kegiatan"], ["SUBACTIVITIES", "Subkegiatan"], ["INDICATORS", "Indikator"], ["UNITS_OF_MEASURE", "Satuan"], ["FUNDING_SOURCES", "Sumber dana"], ["TARGETS", "Target"], ["INITIAL_BUDGETS", "Pagu awal"]];
+const resources: [ImportResourceType, string][] = [["ORGANIZATIONS", "Organisasi"], ["PROGRAMS", "Program"], ["ACTIVITIES", "Kegiatan"], ["SUBACTIVITIES", "Subkegiatan"], ["INDICATORS", "Indikator"], ["UNITS_OF_MEASURE", "Satuan"], ["FUNDING_SOURCES", "Sumber dana"]];
 
 export default function Page() {
   const { state, uploadImport, confirmImport } = useAdmin(); const [type, setType] = useState<ImportResourceType>("PROGRAMS"); const [file, setFile] = useState(""); const [clean, setClean] = useState(false);

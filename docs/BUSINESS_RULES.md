@@ -162,7 +162,18 @@ Perubahan role/scope:
 - Berlaku pada request berikutnya.
 - DAPAT mencabut session aktif berdasarkan kebijakan keamanan.
 
-### IAM-03 — Akun Inactive Tidak Dapat Login
+### IAM-03 — Scope Mengikuti Role
+
+- User `SATKER` wajib memiliki tepat satu scope OPD aktif dengan mode `SELF`.
+- User `PIMPINAN` dan `ADMIN` otomatis menggunakan root Institution deployment dengan
+  mode `SELF_AND_DESCENDANTS`; scope tersebut tidak dipilih manual.
+- Perubahan role ke `SATKER` tanpa OPD ditolak.
+- Perubahan role dari `SATKER` ke `PIMPINAN` atau `ADMIN` mengganti scope OPD menjadi
+  scope Institution dalam mutation yang sama.
+- Backend mengabaikan scope OPD yang dikirim untuk `PIMPINAN`/`ADMIN` dan selalu
+  menormalisasinya ke Institution aktif.
+
+### IAM-04 — Akun Inactive Tidak Dapat Login
 
 User `INACTIVE` tidak dapat membuat session baru. Session aktif SEBAIKNYA dicabut saat user dinonaktifkan.
 
@@ -185,11 +196,15 @@ Admin mengelola:
 
 Satker menggunakan master data yang sudah ditetapkan untuk pelaporan dan tidak mengubah nomenklatur resmi.
 
+Untuk Program, Activity, Subactivity, dan Indicator, Admin WAJIB memilih OPD
+terlebih dahulu. Data dan pilihan induk hanya boleh berasal dari OPD aktif yang
+sama. Unit of Measure dan Funding Source tetap merupakan referensi global.
+
 ### MST-02 — Business Code Unik
 
 Kode master data WAJIB unik pada business scope yang ditentukan:
 
-- Program: unik dalam deployment atau Tahun sesuai model implementasi.
+- Program: unik dalam Organization/OPD dan Tahun sesuai model implementasi.
 - Activity: unik dalam Program dan Organization.
 - Subactivity: unik dalam Activity.
 - Indicator: unik dalam planning node terkait.
@@ -308,6 +323,24 @@ Perubahan Target penting wajib mencatat previous/new value, actor, timestamp, da
 
 Perubahan Target setelah terdapat Submission `VERIFIED` membutuhkan kebijakan versioning/rekonsiliasi dan tidak boleh mengubah Report Snapshot lama.
 
+### TGT-04 — Pimpinan Mengelola Target dalam Scope
+
+Target dibuat dan diubah oleh role `PIMPINAN` hanya untuk Organization yang berada
+dalam effective scope-nya. Admin dan Satker tidak memiliki permission
+`target.manage`. Perubahan wajib memakai optimistic version dan alasan minimal
+ketika mengganti baseline yang sudah tersimpan.
+
+### TGT-05 — Target Financial Bukan Pagu
+
+Target `FINANCIAL` pada horizon `PERIOD` adalah persentase rencana penyerapan
+anggaran untuk Organization, Kegiatan, Indikator, Tahun, Periode, dan Value Type
+tertentu. Nilainya berada pada rentang `0–100%` dan tidak menggantikan Budget
+Version. Kombinasi scope tersebut harus unik.
+
+Indikator Financial harus berada di bawah Kegiatan dan Organization yang dipilih.
+Sistem boleh menampilkan nominal ekuivalen berdasarkan Pagu aktif, tetapi sumber
+kebenaran Target Financial tetap persentase yang ditetapkan Pimpinan.
+
 ---
 
 ## 10. Budget dan Revisi Pagu
@@ -337,13 +370,20 @@ Budget dan financial realization dijumlahkan hanya dalam currency dan filter con
 
 Official Report wajib menunjuk Budget Version yang digunakan agar revisi pagu berikutnya tidak mengubah laporan lama.
 
+### BGT-05 — Pimpinan Mengelola Pagu dalam Scope
+
+Pagu awal dan Budget Revision dikelola role `PIMPINAN` dalam Organization Scope.
+Admin hanya dapat melihat metadata yang diperlukan untuk audit dan tidak dapat
+membuat atau merevisi pagu.
+
 ---
 
 ## 11. Monitoring Item
 
 ### MON-01 — Monitoring Item Dibentuk dari Planning Baseline
 
-Monitoring Item dibuat dari konfigurasi Admin, bukan secara bebas oleh Satker.
+Monitoring Item dibentuk dari master data yang dikelola Admin serta target dan pagu
+yang ditetapkan Pimpinan, bukan secara bebas oleh Satker.
 
 Identitas baseline:
 
@@ -441,6 +481,11 @@ Indicator override
 → Dimension override
 → Deployment default
 ```
+
+Threshold severity dibuat atau diubah oleh role `PIMPINAN` sesuai Organization
+Scope dan specificity yang berlaku. Perubahan mempunyai rentang efektif, diaudit,
+dan tidak menghitung ulang Calculation Snapshot atau Report Snapshot historis.
+Admin tidak memiliki permission untuk mengubah threshold.
 
 ### CAL-04 — Backend Menghitung Nilai Resmi
 

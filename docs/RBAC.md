@@ -41,6 +41,15 @@ Backend Go adalah otoritas authorization. Frontend hanya menggunakan hasil backe
 9. Semua perubahan role/scope diaudit.
 10. Test authorization wajib menggunakan API langsung, bukan hanya UI.
 
+### Aturan Assignment Scope
+
+- `SATKER` wajib mempunyai tepat satu scope Organization bertipe OPD dengan mode
+  `SELF`.
+- `PIMPINAN` dan `ADMIN` otomatis mempunyai scope root Institution deployment dengan
+  mode `SELF_AND_DESCENDANTS`; Admin tidak memilih OPD untuk kedua role tersebut.
+- Ketika role berubah, backend menormalkan scope dalam transaksi yang sama. Perubahan
+  ke Satker tanpa OPD aktif ditolak.
+
 ---
 
 ## 3. Baseline Roles
@@ -184,6 +193,8 @@ target.manage
 budget.read
 budget.manage
 budget.revise
+severity_threshold.read
+severity_threshold.manage
 ```
 
 ### Monitoring dan Realisasi
@@ -246,7 +257,8 @@ Legenda: `✓` diizinkan, `S` diizinkan dengan Organization Scope, `—` ditolak
 | `user.create/update` | — | — | ✓ |
 | `user.activate/deactivate` | — | — | ✓ |
 | `user.reset_password` | — | — | ✓ |
-| `user.assign_role/scope` | — | — | ✓ |
+| `user.assign_role` | — | — | ✓ |
+| `user.assign_scope` (Satker saja) | — | — | ✓ |
 | `role.read` | — | — | ✓ |
 | `organization.read` | S | S | ✓ |
 | `organization.create/update` | — | — | ✓ |
@@ -263,9 +275,11 @@ Legenda: `✓` diizinkan, `S` diizinkan dengan Organization Scope, `—` ditolak
 | Master data read | S | S | ✓ |
 | Master data manage | — | — | ✓ |
 | `target.read` | S | S | ✓ |
-| `target.manage` | — | — | ✓ |
+| `target.manage` | — | S | — |
 | `budget.read` | S | S | ✓ |
-| `budget.manage/revise` | — | — | ✓ |
+| `budget.manage/revise` | — | S | — |
+| `severity_threshold.read` | S | S | ✓ |
+| `severity_threshold.manage` | — | S | — |
 
 ### Monitoring dan Workflow
 
@@ -419,6 +433,9 @@ POST /submissions/{id}/verify
 POST /submissions/{id}/reopen
 GET  /dashboards/pimpinan/*
 POST /reports/official
+GET/POST/PUT /pimpinan/targets/*
+GET/POST     /pimpinan/budgets/*
+GET/PUT      /pimpinan/severity-thresholds/*
 ```
 
 ### Admin
@@ -436,8 +453,6 @@ POST /reports/official
 /admin/indicators/*
 /admin/units-of-measure/*
 /admin/funding-sources/*
-/admin/targets/*
-/admin/budgets/*
 /admin/imports/*
 /admin/audit-events/*
 ```
@@ -570,6 +585,7 @@ Resource ID di luar scope SEBAIKNYA diperlakukan sama seperti resource tidak dit
 - Tidak dapat review di luar scope.
 - Tidak dapat Verify selain dari In Review.
 - Tidak dapat mengelola user/master data.
+- Hanya dapat mengelola target, pagu, dan threshold dalam Organization Scope.
 - Re-open wajib reason dan Period Open.
 
 ### Admin
@@ -577,6 +593,7 @@ Resource ID di luar scope SEBAIKNYA diperlakukan sama seperti resource tidak dit
 - Tidak dapat mengubah Audit Event.
 - Tidak dapat mengubah status melalui generic update.
 - Tidak dapat mengedit Actual Verified.
+- Tidak dapat membuat/mengubah target, pagu, atau threshold.
 - Perubahan role/scope tercatat audit.
 
 ### Cross-cutting

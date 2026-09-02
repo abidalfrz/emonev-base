@@ -3,8 +3,8 @@
 **Product:** Baseline Web E-Monev  
 **Architecture:** Next.js + Go Modular Monolith + PostgreSQL  
 **Delivery Strategy:** Frontend Preview First, Backend and Database After Approval  
-**Version:** 1.9  
-**Last Updated:** 30 Agustus 2026  
+**Version:** 2.0
+**Last Updated:** 2 September 2026
 **Status:** Baseline Delivery Plan  
 
 ---
@@ -33,7 +33,8 @@ permission, dan API abstraction harus dapat dipakai kembali saat integrasi Go AP
    role switcher tidak boleh tampil di application shell atau halaman terproteksi.
 9. Semua state penting dapat dipreview: loading, empty, error, forbidden, validation
    error, success, dan read-only.
-10. Backend dan database tidak dimulai sebelum Frontend Preview Approval Gate lulus.
+10. Backend dan database tidak dimulai sebelum Frontend Preview Approval Gate lulus,
+    termasuk remediation wajib pada Phase 6.1.
 11. Perubahan kontrak yang ditemukan saat desain diperbarui di OpenAPI dan dokumen
     terkait sebelum digunakan oleh mock.
 12. History/version tidak di-overwrite dan workflow hanya melalui explicit command.
@@ -109,8 +110,9 @@ Aturan:
 | 3 | Satker Frontend | **COMPLETED** | Alur monitoring, draft, submit, revision, resubmit, dan read-only Satker |
 | 4 | Pimpinan Frontend | **COMPLETED** | Review, revision, verify, reopen, dashboard dan drill-down Pimpinan |
 | 5 | Admin and Reporting Frontend | **COMPLETED** | Master data, konfigurasi, laporan, audit preview |
-| 6 | Frontend Preview Approval | **READY FOR REVIEW** | Implementasi dan quality gate selesai; menunggu approval eksplisit product owner |
-| 7 | Backend and Database Foundation | BLOCKED BY PHASE 6 | Go, PostgreSQL, migration, platform service |
+| 6 | Frontend Preview Approval | **IN REVIEW** | Review menemukan kebutuhan penyelarasan dimensi; approval menunggu Phase 6.1 |
+| 6.1 | Multi-Dimension Frontend Alignment | **PENDING** | Kinerja, Fisik, dan Keuangan dipisahkan secara jujur dan konsisten pada model serta UI |
+| 7 | Backend and Database Foundation | BLOCKED BY PHASE 6/6.1 | Go, PostgreSQL, migration, platform service |
 | 8 | Core API and Frontend Integration | PENDING | Auth, RBAC, Admin, Planning memakai API nyata |
 | 9 | Workflow, Dashboard, Report Integration | PENDING | Seluruh fitur utama terhubung end-to-end |
 | 10 | Hardening and Release | PENDING | Security, accessibility, performance, UAT, release |
@@ -257,6 +259,11 @@ sepenuhnya menggunakan mock adapter.
 - Dashboard Satker.
 - Monitoring Saya sebagai worklist terpadu untuk pemantauan, filter Organization,
   Fiscal Year, Period, status, serta input realisasi, Draft, Submit, dan Resubmit.
+- CTA Isi realisasi membuka worklist terfilter, bukan Monitoring Item yang
+  di-hardcode. Worklist menampilkan Program, Kegiatan, dan Indikator, lalu hanya
+  menawarkan item `DRAFT`/`REVISION_REQUESTED` pada Period `OPEN`.
+- Navigasi kembali dari form realisasi mempertahankan konteks worklist item yang
+  dapat diisi pada Monitoring Saya.
 - Riwayat Submission lintas Monitoring Item dengan filter Periode dan status.
 - Laporan operasional Satker yang terkunci pada Organization Scope sendiri.
 - Detail Monitoring Item: target, budget version, actual, deviation, dan severity.
@@ -318,6 +325,7 @@ Pimpinan.
 ### Screens and Flows
 
 - Dashboard Pimpinan lintas Organization Scope.
+- Pengelolaan Target Annual/Period, Budget Version, dan Severity Threshold dalam scope Pimpinan.
 - KPI anggaran, fisik, kelengkapan, keterlambatan, dan severity.
 - Drill-down Institution → Organization → Program/Kegiatan → Monitoring Item.
 - Review queue untuk `SUBMITTED` dan `RESUBMITTED`.
@@ -364,8 +372,9 @@ Pimpinan.
 Implementasi preview tersedia pada `/admin` beserta seluruh subroute konfigurasi dan
 `/reports`. Mutation Admin memakai repository/policy preview dengan audit append-only,
 sedangkan laporan resmi membuat snapshot hanya dari sumber berstatus `VERIFIED`.
-Route `/reports` memakai modul bersama, tetapi dataset, Organization filter, mode resmi,
-judul, dan riwayat job disesuaikan terhadap role serta capability aktif.
+Route `/reports` memakai modul bersama dengan laporan konsolidasi untuk seluruh role.
+Filter hanya Organization dan Periode; dataset, effective scope, mode resmi, judul,
+dan riwayat job disesuaikan terhadap role serta capability aktif.
 
 ### Objective
 
@@ -376,12 +385,13 @@ backend dirancang secara detail.
 
 - Institution profile dan branding terbatas.
 - Organization tree dan active/inactive state.
-- User, role, dan Organization Scope assignment.
+- User dan role management: scope OPD dipilih hanya untuk Satker, sedangkan Pimpinan
+  dan Admin otomatis memakai scope Institution deployment.
 - Fiscal Year dan Period management.
 - Program, Kegiatan, Subkegiatan, Indicator, Unit, serta Funding Source.
-- Annual dan Period Target.
-- Budget dan version history.
-- Severity threshold configuration.
+- Master Data memakai alur `Pilih OPD → Program → Kegiatan → Subkegiatan →
+  Indikator`; daftar dan form hierarkis terkunci sebelum OPD dipilih. Satuan dan
+  Sumber Dana tetap global.
 - Import upload, validation preview, error rows, dan confirmation.
 - Audit log dengan filter dan detail event.
 
@@ -397,7 +407,8 @@ backend dirancang secara detail.
 
 - Admin-only route and action tests.
 - Master-data validation state tests.
-- Tree, scope, version history, dan import preview tests.
+- Tree, conditional Satker scope, automatic Institution scope, version history, dan
+  import preview tests.
 - Official report eligibility based on `VERIFIED`.
 - Responsive table/form tests.
 
@@ -405,18 +416,20 @@ backend dirancang secara detail.
 
 - Seluruh menu baseline dapat dipreview sesuai role.
 - Admin UI tidak menampilkan workflow authority yang tidak dimiliki.
-- Budget revision dan Target identity terlihat jelas.
+- Admin tidak memperoleh mutation Target, Budget, atau Severity Threshold.
 - Reporting flow cukup jelas untuk menetapkan kebutuhan API/backend.
 
 ---
 
 ## 12. Phase 6 — Frontend Preview Approval Gate
 
-**Implementation status:** `READY FOR PRODUCT OWNER REVIEW`  
+**Implementation status:** `IN PRODUCT OWNER REVIEW`
 **Implemented:** 30 Agustus 2026  
-**Approval status:** `PENDING` — Phase 7 tetap blocked sampai product owner memberi
-approval eksplisit. Bukti review dan keputusan dicatat di `docs/PHASE_6_REVIEW.md`,
-`docs/PHASE_6_UI_ISSUES.md`, dan `docs/PHASE_6_APPROVAL.md`.
+**Approval status:** `PENDING` — Review menemukan gap pemisahan dimension
+Performance, Physical, dan Financial. Phase 7 tetap blocked sampai Phase 6.1 selesai
+dan product owner memberi approval eksplisit. Bukti review dan keputusan dicatat di
+`docs/PHASE_6_REVIEW.md`, `docs/PHASE_6_UI_ISSUES.md`, dan
+`docs/PHASE_6_APPROVAL.md`.
 
 ### Objective
 
@@ -498,6 +511,7 @@ simulator dan mode preview yang terlihat pengguna, bukan kemampuan isolated test
 - Seluruh dashboard dan halaman dalam role yang sama memakai application shell konsisten.
 - Tidak ada issue UI/UX severity critical/high yang terbuka.
 - OpenAPI dan mock model kembali konsisten.
+- Phase 6.1 selesai dan pemisahan Kinerja, Fisik, serta Keuangan telah divalidasi.
 - Responsive dan accessibility baseline lulus.
 - Product owner memberikan approval eksplisit untuk memulai backend/database.
 
@@ -506,9 +520,230 @@ perubahan. Phase 7 tetap berstatus blocked.
 
 ---
 
+## 12A. Phase 6.1 — Multi-Dimension Frontend Alignment
+
+**Status:** `PENDING`
+**Entry condition:** Temuan review Phase 6 tentang ambiguitas Kinerja, Fisik, dan
+Keuangan telah diterima sebagai remediation wajib.
+**Exit dependency:** Phase 6 tidak dapat memperoleh approval final sebelum phase ini
+selesai.
+
+### Objective
+
+Menyelaraskan model preview dan seluruh UI yang relevan dengan tiga dimension resmi:
+
+```text
+PERFORMANCE — capaian hasil/indikator kinerja
+PHYSICAL    — progres volume atau keluaran pekerjaan
+FINANCIAL   — target penyerapan dan realisasi anggaran
+```
+
+Setiap dimension aktif mempunyai Target, Actual, Value Type, Deviation,
+Performance Gap, dan Severity sendiri. UI tidak boleh menyebut data Performance
+sebagai Fisik, menilai Financial hanya dari pagu tahunan tanpa target penyerapan,
+atau menampilkan severity gabungan tanpa aturan bisnis eksplisit.
+
+### Contract and Domain Alignment
+
+- Ganti model frontend flat `target`, `actual`, dan `severity` sebagai sumber utama
+  dengan koleksi typed `values[]` dan `calculations[]` yang mengikuti
+  `ActualValue` serta `Calculation` pada OpenAPI.
+- Pertahankan adapter compatibility sementara hanya pada boundary; component baru
+  membaca calculation berdasarkan `dimension` dan `valueType`.
+- Monitoring Item menentukan dimension yang aktif. `PHYSICAL` atau `FINANCIAL`
+  yang tidak aktif tidak menghasilkan field kosong, angka nol semu, atau severity.
+- Target Financial untuk penilaian severity adalah target penyerapan pada periode
+  yang sama, bukan otomatis total pagu tahunan.
+- Pagu dan Budget Version tetap terpisah dari Target/Actual Financial.
+- Gunakan signed Performance Gap sesuai baseline dokumen: `ON_TRACK >= 0`,
+  `WARNING >= -10 dan < 0`, serta `CRITICAL < -10`, kecuali terdapat override efektif.
+- Terapkan precedence threshold `Indicator override → Dimension override →
+  Deployment default`, termasuk version, effective date, dan Organization Scope.
+- Mock calculation boleh menghitung nilai preview untuk interaksi, tetapi backend
+  tetap menjadi sumber nilai resmi pada Phase 8–9.
+- Jangan membuat severity keseluruhan lintas dimension. Jika product owner kemudian
+  memerlukannya, aturan agregasi harus ditambahkan ke PRD, Business Rules,
+  Database Design, dan OpenAPI terlebih dahulu.
+
+### Immediate Truthfulness Fixes
+
+Sebelum fixture tiga dimension selesai, lakukan perubahan berikut agar UI tidak
+menyatakan kemampuan yang belum tersedia:
+
+- `Target`, `Actual/Realisasi`, `Deviasi`, dan `Severity` yang berasal dari indikator
+  saat ini diberi konteks **Kinerja**.
+- Label `Fisik` yang masih dihitung dari target/actual Performance diganti menjadi
+  `Indeks capaian kinerja`.
+- Persentase hasil `budgetRealization / budget` diberi label
+  `Realisasi terhadap pagu`, bukan severity atau capaian Financial terhadap target.
+- Konfigurasi threshold Physical dan Financial diberi status `Belum aktif` serta
+  tidak dapat memberikan kesan bahwa perubahan sudah memengaruhi kalkulasi.
+
+### Satker Scope
+
+#### Dashboard
+
+- Ubah KPI, tren, tabel, dan major-deviation copy agar menyebut Kinerja secara jelas.
+- Jangan menambahkan KPI Fisik sampai Actual dan Target Physical benar-benar tersedia.
+- Financial hanya menampilkan realisasi terhadap pagu sampai target penyerapan tersedia.
+
+#### Monitoring Saya dan Detail Monitoring Item
+
+- Label Target/Actual/Deviation/Severity saat ini sebagai Kinerja.
+- Tampilkan ringkasan per dimension secara kondisional tanpa mencampur periodik dan
+  kumulatif.
+- `IMPLEMENTED`: Detail Satker menampilkan Pagu, Target Financial kumulatif,
+  Realisasi Financial kumulatif, persentase terhadap Pagu, Deviation, Performance
+  Gap, Severity, dan metadata threshold secara terpisah dari ringkasan Kinerja.
+- Pertahankan status workflow dan completeness terpisah dari severity calculation.
+
+#### Isi Realisasi
+
+- Kelompokkan form menjadi Capaian Kinerja, Progres Fisik jika aktif, Realisasi
+  Keuangan jika aktif, Narasi/Evaluasi, Evidence, dan Completeness.
+- Performance dan Physical mendukung nilai periodik serta kumulatif sesuai target.
+- Financial menampilkan pagu aktif, target penyerapan periode, actual keuangan, dan
+  persentase terhadap pagu sebagai informasi tambahan.
+- Cause dan Follow-up mengikuti severity dimension yang memicu kewajiban; UI harus
+  menyebut dimension pemicunya jika lebih dari satu.
+
+#### Riwayat Submission
+
+- Tidak memerlukan kolom dimension baru pada daftar karena fokusnya workflow.
+- Detail/timeline tetap dapat menautkan revision ke calculation snapshot terkait.
+
+### Pimpinan Scope
+
+#### Dashboard dan Monitoring OPD
+
+- Ganti label Fisik turunan Performance dengan `Indeks capaian kinerja` pada tahap
+  truthfulness fix.
+- Setelah dataset tersedia, tampilkan Kinerja, Fisik, dan Keuangan dari calculation
+  masing-masing dengan unit serta mode periodik/kumulatif yang jelas.
+- Major deviation menyebut dimension sumber, misalnya `Critical · Financial`.
+- Jangan merata-ratakan indikator berbeda tanpa Aggregation Method eksplisit.
+
+#### Organization Detail dan Antrean Review
+
+- Label Target/Actual/Deviation/Severity existing sebagai Kinerja.
+- Tampilkan nilai serta severity per Kegiatan dan per dimension, bukan agregasi
+  severity pada header Program.
+- Sediakan filter atau progressive disclosure jika seluruh dimension membuat tabel
+  terlalu lebar pada desktop/mobile.
+
+#### Review Detail
+
+- Pimpinan dapat membandingkan Kinerja, Fisik, dan Keuangan sebelum meminta revisi
+  atau melakukan Verify.
+- Setiap dimension menampilkan Target, Actual periodik/kumulatif, Deviation,
+  Performance Direction, Performance Gap, Severity, dan threshold version/effective
+  date yang digunakan.
+- Verification tetap mengikuti completeness dan workflow; severity sendiri tidak
+  otomatis menolak Verify tanpa business rule tambahan.
+- `IMPLEMENTED`: Panel perbandingan Financial pada Review Detail menggunakan Target
+  penyerapan periode, bukan Pagu sebagai target, serta menampilkan missing-target
+  state tanpa nilai nol semu.
+
+#### Target, Anggaran, dan Threshold
+
+- Kelompokkan Target berdasarkan dimension dan horizon Annual/Period.
+- Bedakan Target Financial periodik dari Pagu/Budget Version.
+- Pimpinan dapat membuat Target Performance, Physical, dan Financial melalui
+  pemilihan OPD, Kegiatan, Dimension, Indicator, Tahun, dan Target Horizon. Target
+  Period mewajibkan Periode serta Value Type; Target Annual tidak menyimpan
+  keduanya. Implementasi preview membuat versi pertama dan Audit Event, mencegah
+  duplikasi, menggunakan satuan Indicator, serta menampilkan estimasi nominal
+  berdasarkan Pagu aktif khusus Financial.
+- Tampilkan status aktif/nonaktif threshold setiap dimension.
+- Perubahan threshold preview memengaruhi calculation preview berikutnya, bukan
+  snapshot historis.
+- Samakan representasi threshold UI dengan signed Performance Gap pada kontrak dan
+  hilangkan validasi frontend lama yang hanya menerima magnitude positif.
+
+### Admin Scope
+
+- Ringkasan Admin, Profil Instansi, Organization, User/Role, Tahun/Periode, dan
+  struktur Audit tidak memerlukan penambahan KPI tiga dimension.
+- Master Data Indicator wajib mempunyai Dimension, Unit, Aggregation Method, dan
+  Performance Direction; field khusus `TARGET_RANGE` ditampilkan kondisional.
+- Impor Indicator memvalidasi kolom dimension, unit, aggregation method, dan
+  performance direction serta menampilkan koreksi per baris.
+- Admin tetap tidak dapat mengubah Target, Pagu, Actual, atau Severity Threshold.
+- Audit menampilkan dimension dan threshold version pada payload perubahan yang
+  relevan tanpa membuka mutation baru bagi Admin.
+
+### Reporting Scope for All Roles
+
+- Model sumber laporan menyimpan calculation per dimension, tidak hanya satu target
+  dan actual Performance.
+- Preview PDF dan Excel memisahkan bagian Kinerja, Progres Fisik, Realisasi
+  Keuangan, Deviasi/Severity, Kelengkapan, dan metadata.
+- Sheet/tabel menyebut dimension, value type, unit, target, actual, deviation,
+  severity, serta budget version jika relevan.
+- Official report mempertahankan calculation dan threshold version yang berlaku saat
+  snapshot dibuat dan hanya menggunakan sumber `VERIFIED`.
+- Filter tetap Organization dan Periode sesuai keputusan produk; dimension menjadi
+  struktur isi laporan, bukan dropdown jenis laporan baru.
+
+### Mock Scenarios
+
+- Monitoring Item Performance-only.
+- Monitoring Item Performance + Physical.
+- Monitoring Item dengan ketiga dimension aktif.
+- Performance On Track tetapi Physical Warning.
+- Physical On Track tetapi Financial Critical.
+- Financial actual tinggi terhadap pagu tetapi tertinggal dari target penyerapan.
+- Dimension tidak aktif dan target dimension tidak tersedia.
+- Indicator override mengalahkan Dimension override.
+- Perubahan threshold hanya memengaruhi calculation baru, bukan snapshot historis.
+- `TARGET_RANGE`, `HIGHER_IS_BETTER`, dan `LOWER_IS_BETTER` pada dimension yang relevan.
+
+### Tests
+
+- OpenAPI generated-type compatibility untuk `values[]` dan `calculations[]`.
+- Golden tests Deviation, Deviation Percentage, Performance Gap, serta Severity untuk
+  setiap dimension dan Performance Direction.
+- Threshold precedence, effective date, version, dan Organization Scope tests.
+- Form validation periodik/kumulatif dan conditional dimension tests.
+- Completeness serta cause/follow-up tests ketika satu atau beberapa dimension
+  berstatus Warning/Critical.
+- Dashboard, worklist, detail, review, dan report consistency tests.
+- Role visibility dan mutation authority tests untuk Satker, Pimpinan, dan Admin.
+- Responsive checks pada 375px, 768px, 1024px, dan 1440px.
+- Keyboard, focus, screen-reader label, contrast, dan status-not-by-color checks.
+- Lint, typecheck, seluruh unit/component test, dan production build.
+
+### Documentation and Review Artifacts
+
+- Perbarui PRD, Glossary, Business Rules, UI/UX Guidelines, Database Design, dan API
+  Guidelines jika audit implementasi menemukan definisi dimension yang belum tegas.
+- Perbarui OpenAPI sebelum mock bila diperlukan perubahan schema atau semantics.
+- Catat perubahan route/component dan limitation yang masih disengaja pada
+  `docs/FRONTEND_PREVIEW.md`.
+- Catat temuan dan resolusi pada `docs/PHASE_6_UI_ISSUES.md` serta jalankan ulang
+  review checklist Phase 6.
+
+### Exit Criteria
+
+- Tidak ada label Fisik yang berasal dari calculation Performance.
+- Tidak ada severity Financial tanpa target Financial periode yang sebanding.
+- Setiap Target, Actual, Deviation, dan Severity yang ditampilkan mempunyai dimension
+  serta Value Type yang dapat dikenali pengguna.
+- Satker dapat mengisi seluruh dimension aktif dan memahami dimension yang wajib
+  diperbaiki sebelum submit/resubmit.
+- Pimpinan dapat menilai ketiga dimension pada dashboard, drill-down, dan review.
+- Admin dapat mengelola metadata Indicator tanpa memperoleh kewenangan Planning.
+- Preview PDF/Excel dan snapshot mock konsisten dengan calculation per dimension.
+- OpenAPI, generated types, fixture, mock repository, component, dan test kembali
+  konsisten.
+- Seluruh automated test dan responsive/accessibility checks lulus.
+- Product owner menerima hasil remediation untuk melanjutkan approval Phase 6.
+
+---
+
 ## 13. Phase 7 — Backend and Database Foundation
 
-**Entry condition:** Phase 6 approved.
+**Entry condition:** Phase 6.1 complete dan Phase 6 approved.
 
 ### Objective
 
@@ -558,7 +793,7 @@ Mengganti mock dengan API nyata untuk identity, RBAC, Admin Core, dan Planning.
 - Institution profile.
 - Organization, user, Fiscal Year, dan Period.
 - Program, Kegiatan, Subkegiatan, Indicator, Unit, dan Funding Source.
-- Target Annual/Period, Budget Version, dan Monitoring Item.
+- Target Annual/Period, Budget Version, Severity Threshold, dan Monitoring Item.
 - Audit event untuk mutation penting.
 
 ### Frontend Integration
@@ -574,7 +809,7 @@ Mengganti mock dengan API nyata untuk identity, RBAC, Admin Core, dan Planning.
 
 - Auth and CSRF integration.
 - Role/scope matrix integration.
-- Admin and planning CRUD/activation/version tests.
+- Admin CRUD/activation serta Pimpinan planning/version tests.
 - Contract tests terhadap OpenAPI.
 - Frontend adapter parity: mock dan HTTP memberikan model yang setara.
 
@@ -676,6 +911,8 @@ Phase 0 Baseline Accepted
   → Phase 2 Shared UX and Mock Domain
   → Phase 3–5 Role Frontends
   → Phase 6 Frontend Preview Approval
+  → Phase 6.1 Multi-Dimension Frontend Alignment
+  → Phase 6 Final Approval
   → Phase 7 Backend and Database Foundation
   → Phase 8 Core API Integration
   → Phase 9 Workflow/Report Integration
@@ -684,6 +921,8 @@ Phase 0 Baseline Accepted
 
 Phase 3, 4, dan 5 dapat overlap setelah shared component dan mock contract pada
 Phase 2 stabil, tetapi tetap digabungkan untuk Phase 6 review.
+Temuan pemisahan dimension dari review Phase 6 diselesaikan pada Phase 6.1 sebelum
+approval final dan sebelum pekerjaan backend dimulai.
 
 ---
 

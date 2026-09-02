@@ -140,7 +140,12 @@ Authenticated User
 - Scope kosong berarti tidak mempunyai akses scoped.
 - Admin tidak dapat mengubah status workflow melalui generic update.
 - Pimpinan hanya dapat review/verify/reopen pada scope kewenangannya.
+- Pimpinan mengelola target, pagu, dan severity threshold hanya dalam Organization Scope.
+- Admin tidak mempunyai endpoint mutation untuk target, pagu, atau severity threshold.
 - Satker hanya dapat mengubah Draft atau Revision Requested pada scope kewenangannya.
+- Pada identity mutation, scope OPD wajib dan dapat dipilih hanya untuk role `SATKER`.
+  Role `PIMPINAN` dan `ADMIN` selalu dinormalisasi backend ke root Institution dengan
+  cakupan seluruh turunannya.
 
 ---
 
@@ -522,6 +527,10 @@ CUMULATIVE
 
 Target `ANNUAL` tidak mempunyai `periodId/valueType`. Target `PERIOD` wajib mempunyai `periodId` dan `valueType` Periodic/Cumulative. Actual selalu terkait Period dan Value Type.
 
+Endpoint mutation Target berada pada `/pimpinan/targets` dan wajib memvalidasi
+Organization Scope, optimistic version, reason, serta Audit Event. Admin tidak
+memiliki endpoint pengubah Target.
+
 Formula backend:
 
 ```text
@@ -545,7 +554,7 @@ Client mengirim Actual dan catatan; backend mengembalikan calculation result.
 Pagu tidak diubah melalui endpoint amount update. Gunakan revision endpoint:
 
 ```http
-POST /budgets/{budgetId}/revisions
+POST /pimpinan/budgets/{budgetId}/revisions
 ```
 
 Setiap revision menyimpan:
@@ -558,6 +567,10 @@ Setiap revision menyimpan:
 - Actor dan timestamp.
 
 Official Report menyimpan Budget Version yang digunakan.
+
+Severity Threshold dikelola melalui `/pimpinan/severity-thresholds`. Update wajib
+membawa optimistic version, tanggal mulai berlaku, dan alasan; Calculation Snapshot
+serta Report Snapshot lama tidak dihitung ulang.
 
 ---
 
@@ -578,6 +591,8 @@ Rules:
 - Preview mempunyai version/checksum.
 - Confirm harus menggunakan preview yang sama.
 - Row error menyebut row, field, problem, dan correction.
+- Import Admin baseline hanya menerima Organization dan master/reference data;
+  Target serta pagu tidak dapat diimpor melalui namespace Admin.
 - Import besar dapat menghasilkan `202 Accepted`.
 - Hasil import diaudit.
 
@@ -642,6 +657,11 @@ Mutation berikut minimal diaudit:
 - Target dan Budget Version.
 - Submit/revision/verify/reopen.
 - Import dan official export.
+
+Endpoint daftar dan mutation Program, Activity, Subactivity, serta Indicator
+WAJIB membawa `organizationId`. Backend memvalidasi bahwa parent hierarchy berada
+pada Organization yang sama. Unit of Measure dan Funding Source tetap berscope
+deployment.
 
 ---
 

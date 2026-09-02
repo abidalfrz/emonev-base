@@ -10,4 +10,12 @@ describe("SubmissionHistoryView", () => {
     expect((await screen.findAllByText("Peningkatan Layanan Kesehatan Dasar")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Pelatihan Tenaga Kesehatan Puskesmas")).not.toBeInTheDocument();
   });
+
+  it("menggabungkan waktu perubahan ke kolom status", async () => {
+    render(<MonitoringProvider><SubmissionHistoryView /></MonitoringProvider>);
+
+    expect(await screen.findByRole("columnheader", { name: "Status" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Aktivitas terakhir" })).not.toBeInTheDocument();
+    expect((await screen.findAllByText(/^Diperbarui /)).length).toBeGreaterThan(0);
+  });
 });

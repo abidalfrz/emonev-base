@@ -1,10 +1,15 @@
-import type { AllowedAction, CompletenessCheck, MonitoringItem, RealizationDraftRequest, Severity, SubmissionStatus } from "./types";
+import type { AllowedAction, CompletenessCheck, FinancialCalculation, MonitoringItem, RealizationDraftRequest, Severity, SubmissionStatus } from "./types";
 
 export const SATKER_SCOPE_ID = "10000000-0000-4000-8000-000000000001";
 
 export function getAllowedActions(item: MonitoringItem): AllowedAction[] {
   if (item.periodState === "CLOSED") return [];
   return item.allowedActions;
+}
+
+export function isSatkerEditable(item: MonitoringItem) {
+  return item.periodState === "OPEN"
+    && ["DRAFT", "REVISION_REQUESTED"].includes(item.status);
 }
 
 export function getEffectiveSeverity(item: MonitoringItem): Severity {
@@ -38,6 +43,28 @@ export function getEffectiveSeverity(item: MonitoringItem): Severity {
   if (performanceGap >= 0) return "ON_TRACK";
   if (performanceGap >= -10) return "WARNING";
   return "CRITICAL";
+}
+
+export function getFinancialCalculation(
+  item: Pick<MonitoringItem, "budget" | "budgetRealization" | "financialTarget">,
+): FinancialCalculation {
+  const actual = item.budget > 0 ? item.budgetRealization / item.budget * 100 : null;
+  const target = item.financialTarget;
+  if (target === null || actual === null) {
+    return { target, actual, deviation: null, performanceGap: null, severity: null };
+  }
+
+  const deviation = actual - target;
+  if (target === 0) {
+    return { target, actual, deviation, performanceGap: null, severity: null };
+  }
+  const performanceGap = deviation / Math.abs(target) * 100;
+  const severity: Severity = performanceGap >= 0
+    ? "ON_TRACK"
+    : performanceGap >= -10
+      ? "WARNING"
+      : "CRITICAL";
+  return { target, actual, deviation, performanceGap, severity };
 }
 
 export function isCauseRequired(severity: Severity) {

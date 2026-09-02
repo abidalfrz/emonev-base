@@ -317,6 +317,12 @@ Pertimbangkan `citext` atau normalized columns untuk uniqueness username/email.
 
 Unique `(user_id, organization_id, scope_mode)`.
 
+Application service wajib menjaga invariant berikut dalam transaksi perubahan role:
+
+- `SATKER`: tepat satu row untuk OPD aktif dengan `scope_mode = SELF`.
+- `PIMPINAN` dan `ADMIN`: tepat satu row untuk root Institution deployment dengan
+  `scope_mode = SELF_AND_DESCENDANTS`; row ini dibuat otomatis, bukan dipilih Admin.
+
 ### `sessions`
 
 | Column | Type | Meaning |
@@ -390,11 +396,12 @@ actor_id, reason, occurred_at, request_id
 ### `programs`
 
 ```text
-id, code, name, description, status,
+id, organization_id, code, name, description, status,
 created_at/by, updated_at/by, row_version
 ```
 
-Unique `code` pada deployment baseline.
+`organization_id` adalah FK wajib ke OPD pemilik. Unique
+`(organization_id, code)` pada deployment baseline.
 
 ### `activities`
 
@@ -457,6 +464,10 @@ Constraints:
 
 ## 10. Target Tables
 
+Authorization invariant: mutation pada Target hanya dilakukan role `PIMPINAN` dan
+harus lolos Organization Scope. Admin dapat membaca untuk audit tetapi tidak
+memiliki jalur create/update.
+
 ### `targets`
 
 | Column | Type | Constraint |
@@ -496,6 +507,10 @@ Jika versioning target diputuskan penuh, pecah menjadi `targets` dan `target_ver
 ---
 
 ## 11. Budget Tables
+
+Authorization invariant: pembuatan pagu serta seluruh Budget Revision hanya
+dilakukan role `PIMPINAN` dalam Organization Scope. `created_by` pada setiap versi
+menjadi actor keputusan anggaran dan bukan akun Admin teknis.
 
 ### `budgets`
 
@@ -540,6 +555,10 @@ Pembuatan budget dan V1 dilakukan dalam satu transaction. Revision baru dan upda
 ---
 
 ## 12. Severity Configuration
+
+Authorization invariant: konfigurasi severity dikelola role `PIMPINAN` dalam
+scope kebijakannya. Admin read-only untuk audit. Perubahan tidak mengubah snapshot
+perhitungan atau laporan yang sudah terbentuk.
 
 ### `severity_configurations`
 
