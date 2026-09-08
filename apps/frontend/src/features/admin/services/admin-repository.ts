@@ -1,4 +1,4 @@
-import type { AdminState, ImportResourceType, InstitutionConfig, MasterRecordInput, TargetCreateInput, UserAccessUpdateInput } from "../domain/types";
+import type { AdminState, BudgetCreateInput, ImportResourceType, InstitutionConfig, MasterRecordInput, TargetCreateInput, UserAccessUpdateInput } from "../domain/types";
 
 export interface AdminRepository {
   getState(): Promise<AdminState>;
@@ -8,6 +8,7 @@ export interface AdminRepository {
   transitionPeriod(id: string, action: "OPEN" | "CLOSE" | "REOPEN", reason?: string): Promise<AdminState>;
   addMasterRecord(input: MasterRecordInput): Promise<AdminState>;
   createTarget(input: TargetCreateInput): Promise<AdminState>;
+  createBudget(input: BudgetCreateInput): Promise<AdminState>;
   updateTarget(id: string, expectedVersion: number, value: number, reason: string): Promise<AdminState>;
   reviseBudget(id: string, expectedVersion: number, amount: number, reason: string): Promise<AdminState>;
   saveThreshold(id: string, expectedVersion: number, warningGap: number, criticalGap: number, effectiveFrom: string, reason: string): Promise<AdminState>;

@@ -256,7 +256,6 @@ Kategori pengukuran yang dapat diaktifkan sesuai kebutuhan deployment.
 Baseline dimension:
 
 - `PERFORMANCE` — Kinerja.
-- `PHYSICAL` — Fisik.
 - `FINANCIAL` — Keuangan.
 
 ### Performance Direction — Arah Performa
@@ -340,7 +339,7 @@ Nilai capaian yang dilaporkan untuk Indicator dan Period tertentu.
 
 ### Realization — Realisasi
 
-Record atau proses pelaporan Actual pada dimension kinerja, fisik, atau keuangan.
+Record atau proses pelaporan Actual pada dimension kinerja atau keuangan.
 
 ### Periodic Actual — Realisasi Periodik
 
@@ -622,7 +621,7 @@ Status ketersediaan master data atau akun. Data Inactive tidak digunakan untuk t
 
 ### Soft Delete
 
-Pendekatan menonaktifkan atau menandai record sebagai terhapus tanpa menghilangkan histori fisiknya. Penggunaan Soft Delete harus mengikuti kebutuhan audit dan referential integrity.
+Pendekatan menonaktifkan atau menandai record sebagai terhapus tanpa menghilangkan record dan historinya. Penggunaan Soft Delete harus mengikuti kebutuhan audit dan referential integrity.
 
 ### Project-specific Extension
 

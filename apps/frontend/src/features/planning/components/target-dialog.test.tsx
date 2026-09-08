@@ -50,8 +50,8 @@ describe("form Target Pimpinan", () => {
 
     await user.selectOptions(screen.getByLabelText("OPD"), "org-edu");
     await user.selectOptions(screen.getByLabelText("Kegiatan"), "activity-edu");
-    await user.selectOptions(screen.getByLabelText("Dimensi"), "PHYSICAL");
-    await user.selectOptions(screen.getByLabelText("Indikator fisik"), "indicator-physical-edu");
+    await user.selectOptions(screen.getByLabelText("Dimensi"), "PERFORMANCE");
+    await user.selectOptions(screen.getByLabelText("Indikator kinerja"), "indicator-edu");
     await user.selectOptions(screen.getByLabelText("Cakupan target"), "ANNUAL");
     await user.type(screen.getByLabelText("Nilai target"), "100");
     await user.click(screen.getByRole("button", { name: "Simpan target" }));
@@ -59,7 +59,7 @@ describe("form Target Pimpinan", () => {
     expect(screen.queryByLabelText("Periode")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Sifat nilai")).not.toBeInTheDocument();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
-      dimension: "PHYSICAL",
+      dimension: "PERFORMANCE",
       horizon: "ANNUAL",
       periodId: null,
       valueType: null,

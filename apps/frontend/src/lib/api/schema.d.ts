@@ -1563,7 +1563,7 @@ export interface components {
         /** @enum {string} */
         PeriodState: "OPEN" | "CLOSED";
         /** @enum {string} */
-        Dimension: "PERFORMANCE" | "PHYSICAL" | "FINANCIAL";
+        Dimension: "PERFORMANCE" | "FINANCIAL";
         /** @enum {string} */
         ValueType: "PERIODIC" | "CUMULATIVE";
         /** @enum {string} */
@@ -2318,7 +2318,6 @@ export interface components {
         OrganizationComparison: {
             organization: components["schemas"]["OrganizationBrief"];
             performanceActual?: components["schemas"]["Decimal"] | null;
-            physicalActual?: components["schemas"]["Decimal"] | null;
             financialActual?: components["schemas"]["Decimal"] | null;
             status: string;
             majorDeviationCount: number;

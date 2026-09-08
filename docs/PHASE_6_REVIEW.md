@@ -9,6 +9,8 @@
 - Anonymous `/` diarahkan ke `/login`; sesi aktif diarahkan ke `/satker`, `/pimpinan`, atau `/admin`.
 - Login memakai identifier dan password; role berasal dari akun tanpa role selector.
 - Satker, Pimpinan, Admin, dan Laporan memakai satu fondasi application shell.
+- Baseline pengukuran memakai dua dimension: Kinerja dan Keuangan; tidak ada lagi
+  label atau kontrak dimensi ketiga yang menduplikasi Performance.
 - Logout menghapus sesi mock dan kembali ke login.
 - Route anonymous diarahkan ke login; akses lintas role menampilkan Forbidden.
 - Alur Phase 1–5 tetap tersedia dengan mock repository dan data deterministik.
@@ -26,9 +28,10 @@
 
 - TypeScript typecheck: lulus.
 - ESLint: lulus.
-- Vitest: 17 file dan 68 test lulus.
+- Vitest: 27 file dan 109 test lulus.
 - Next.js production build: lulus, 21 halaman dihasilkan.
-- Perubahan OpenAPI Phase 6: tidak ada; implementasi tetap memakai kontrak saat ini.
+- OpenAPI Phase 6 telah diselaraskan menjadi `PERFORMANCE | FINANCIAL`; generated
+  TypeScript schema sudah diperbarui dari kontrak tersebut.
 
 ## Known Limitations
 

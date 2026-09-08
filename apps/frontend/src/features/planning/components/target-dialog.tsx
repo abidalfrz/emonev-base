@@ -27,7 +27,6 @@ interface TargetDialogProps {
 
 const dimensionLabels: Record<Dimension, string> = {
   PERFORMANCE: "Kinerja",
-  PHYSICAL: "Fisik",
   FINANCIAL: "Keuangan",
 };
 
@@ -166,7 +165,7 @@ export function TargetDialog({
           <div>
             <h2 id="target-form-title" className="text-lg font-bold">Tambah target</h2>
             <p id="target-form-description" className="mt-1 text-sm text-muted-foreground">
-              Tetapkan target Kinerja, Fisik, atau Keuangan sesuai scope Pimpinan.
+              Tetapkan target Kinerja atau Keuangan sesuai scope Pimpinan.
             </p>
           </div>
         </div>

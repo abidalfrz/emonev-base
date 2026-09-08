@@ -7,7 +7,7 @@ const weighted = (items: ReviewItem[], value: (item: ReviewItem) => number) => {
   return totalWeight ? items.reduce((total, item) => total + value(item) * item.budget, 0) / totalWeight : 0;
 };
 
-function physicalAchievement(item: ReviewItem) {
+function performanceAchievement(item: ReviewItem) {
   if (item.target === null || item.target <= 0) return 0;
   const raw = item.performanceDirection === "LOWER_IS_BETTER"
     ? (item.actual <= 0 ? 120 : item.target / item.actual * 100)
@@ -30,7 +30,7 @@ export function buildPimpinanDashboard(items: ReviewItem[]): PimpinanDashboardSu
       completeness: average(organizationItems.map((item) => item.completeness)),
       budget,
       financialProgress: budget ? organizationItems.reduce((total, item) => total + item.budgetRealization, 0) / budget * 100 : 0,
-      physicalProgress: weighted(organizationItems, physicalAchievement),
+      performanceProgress: weighted(organizationItems, performanceAchievement),
       majorDeviationCount: organizationItems.filter((item) => item.severity === "CRITICAL" || getDeviation(item).favorable === false).length,
     };
   }).sort((a, b) => b.majorDeviationCount - a.majorDeviationCount || a.name.localeCompare(b.name, "id-ID"));
@@ -38,7 +38,7 @@ export function buildPimpinanDashboard(items: ReviewItem[]): PimpinanDashboardSu
   return {
     totalBudget,
     financialProgress: totalBudget ? scoped.reduce((total, item) => total + item.budgetRealization, 0) / totalBudget * 100 : 0,
-    physicalProgress: weighted(scoped, physicalAchievement),
+    performanceProgress: weighted(scoped, performanceAchievement),
     completeness: average(scoped.map((item) => item.completeness)),
     lateCount: scoped.filter((item) => new Date(item.dueAt) < new Date("2026-06-30T23:59:59.000Z") && !["VERIFIED"].includes(item.status)).length,
     criticalCount: scoped.filter((item) => item.severity === "CRITICAL").length,

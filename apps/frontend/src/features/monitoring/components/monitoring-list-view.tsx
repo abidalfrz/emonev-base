@@ -134,7 +134,7 @@ export function MonitoringListView({
       >
         {[
           ["Total item", items.length, "Scope Dinas Kesehatan"],
-          ["Perlu tindakan", actionCount, "Draft atau revisi · periode Open"],
+          ["Perlu tindakan", actionCount, "Draft atau revisi"],
           ["Dalam proses", reviewCount, "Dikirim atau direview"],
           [
             "Verified",

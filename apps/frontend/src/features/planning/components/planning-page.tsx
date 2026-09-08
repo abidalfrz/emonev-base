@@ -16,6 +16,7 @@ import type {
   AdminTarget,
 } from "@/features/admin/domain/types";
 
+import { BudgetDialog } from "./budget-dialog";
 import { usePlanning } from "./planning-provider";
 import { TargetDialog } from "./target-dialog";
 
@@ -30,6 +31,7 @@ export function PlanningPage() {
     state,
     loading,
     error,
+    createBudget,
     createTarget,
     updateTarget,
     reviseBudget,
@@ -40,6 +42,7 @@ export function PlanningPage() {
   const [value, setValue] = useState(0);
   const [reason, setReason] = useState("");
   const [showTargetForm, setShowTargetForm] = useState(false);
+  const [showBudgetForm, setShowBudgetForm] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   if (loading) {
@@ -147,7 +150,7 @@ export function PlanningPage() {
             <div>
               <h2 id="target-title" className="font-bold">Target perencanaan</h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Target Kinerja, Fisik, dan Keuangan disimpan terpisah menurut dimensi.
+                Target Kinerja dan Keuangan disimpan terpisah menurut dimensi.
               </p>
             </div>
           </div>
@@ -189,7 +192,7 @@ export function PlanningPage() {
                     {target.horizon === "ANNUAL" ? "Tahunan" : target.period}
                   </td>
                   <td className="px-4 py-4">
-                    {target.dimension === "PERFORMANCE" ? "Kinerja" : target.dimension === "PHYSICAL" ? "Fisik" : "Keuangan"}
+                    {target.dimension === "PERFORMANCE" ? "Kinerja" : "Keuangan"}
                   </td>
                   <td className="px-4 py-4">
                     {target.valueType === "CUMULATIVE" ? "Kumulatif" : target.valueType === "PERIODIC" ? "Periodik" : "Tidak berlaku"}
@@ -216,11 +219,24 @@ export function PlanningPage() {
       </section>
 
       <section aria-labelledby="budget-title">
-        <div className="mb-3">
-          <h2 id="budget-title" className="text-lg font-semibold">Anggaran dan versi pagu</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Revisi selalu menambah versi baru; versi sebelumnya tidak ditimpa.
-          </p>
+        <div className="mb-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <h2 id="budget-title" className="text-lg font-semibold">Anggaran dan versi pagu</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Tetapkan pagu awal per Kegiatan atau Subkegiatan. Revisi selalu menambah versi baru.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMessage(null);
+              setShowBudgetForm(true);
+            }}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-hover"
+          >
+            <Plus size={18} aria-hidden="true" />
+            Tetapkan pagu
+          </button>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
           {state.budgets.map((budget) => {
@@ -230,9 +246,12 @@ export function PlanningPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="text-xs font-semibold uppercase text-muted-foreground">
-                      {budget.organization} · {budget.fundingSource}
+                      {budget.organization} · {budget.fiscalYear} · {budget.fundingSource}
                     </span>
                     <h3 className="mt-1 font-bold">{budget.activity}</h3>
+                    {budget.subactivity && (
+                      <p className="mt-1 text-xs text-muted-foreground">Subkegiatan: {budget.subactivity}</p>
+                    )}
                   </div>
                   <span className="status-badge status-submitted">
                     Versi {current.versionNumber}
@@ -433,8 +452,23 @@ export function PlanningPage() {
           onSubmit={async (input) => {
             await createTarget(input);
             setShowTargetForm(false);
-            const dimensionLabel = input.dimension === "PERFORMANCE" ? "Kinerja" : input.dimension === "PHYSICAL" ? "Fisik" : "Keuangan";
+            const dimensionLabel = input.dimension === "PERFORMANCE" ? "Kinerja" : "Keuangan";
             setSuccessMessage(`Target ${dimensionLabel} berhasil disimpan sebagai versi 1.`);
+          }}
+        />
+      )}
+
+      {showBudgetForm && (
+        <BudgetDialog
+          organizations={state.organizations}
+          fiscalYears={state.fiscalYears}
+          masterRecords={state.masterRecords}
+          budgets={state.budgets}
+          onClose={() => setShowBudgetForm(false)}
+          onSubmit={async (input) => {
+            await createBudget(input);
+            setShowBudgetForm(false);
+            setSuccessMessage("Pagu awal berhasil disimpan sebagai Budget Version 1.");
           }}
         />
       )}

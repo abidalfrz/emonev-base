@@ -2795,7 +2795,7 @@ components:
 
     Dimension:
       type: string
-      enum: [PERFORMANCE, PHYSICAL, FINANCIAL]
+      enum: [PERFORMANCE, FINANCIAL]
 
     ValueType:
       type: string
@@ -4626,10 +4626,6 @@ components:
         organization:
           $ref: '#/components/schemas/OrganizationBrief'
         performanceActual:
-          oneOf:
-            - $ref: '#/components/schemas/Decimal'
-            - type: 'null'
-        physicalActual:
           oneOf:
             - $ref: '#/components/schemas/Decimal'
             - type: 'null'

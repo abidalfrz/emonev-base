@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { AdminProvider } from "@/features/admin/components/admin-provider";
 import Page from "./page";
 
-const storageKey = "e-monev:admin:v6";
+const storageKey = "e-monev:admin:v7";
 
 describe("halaman Pengguna & Role Admin", () => {
   beforeEach(() => window.localStorage.clear());

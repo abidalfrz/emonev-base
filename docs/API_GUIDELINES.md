@@ -190,7 +190,7 @@ Upload menggunakan `multipart/form-data`.
 
 ### Delete Behavior
 
-Master dan domain record yang sudah digunakan tidak dihapus secara fisik melalui API. Gunakan action activate/deactivate jika tersedia.
+Master dan domain record yang sudah digunakan tidak dihapus secara permanen melalui API. Gunakan action activate/deactivate jika tersedia.
 
 Audit Event tidak mempunyai endpoint create, update, atau delete untuk client.
 
@@ -517,7 +517,6 @@ PERIOD
 
 Dimension:
 PERFORMANCE
-PHYSICAL
 FINANCIAL
 
 ValueType:

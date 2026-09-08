@@ -46,7 +46,7 @@ Period State:
 OPEN | CLOSED
 
 Dimension:
-PERFORMANCE | PHYSICAL | FINANCIAL
+PERFORMANCE | FINANCIAL
 
 Value Type:
 PERIODIC | CUMULATIVE
@@ -123,7 +123,7 @@ Organization DAPAT memiliki parent. Hierarchy TIDAK BOLEH:
 
 ### ORG-02 — Organization Tidak Dihapus jika Digunakan
 
-Organization yang sudah direferensikan oleh user scope, Activity, Monitoring Item, Target, Budget, Realization, Report Snapshot, atau Audit Event TIDAK BOLEH dihapus secara fisik.
+Organization yang sudah direferensikan oleh user scope, Activity, Monitoring Item, Target, Budget, Realization, Report Snapshot, atau Audit Event TIDAK BOLEH dihapus secara permanen.
 
 Gunakan status `INACTIVE`. Data historis tetap dapat dibaca.
 
@@ -214,7 +214,7 @@ Kode master data WAJIB unik pada business scope yang ditentukan:
 
 ### MST-03 — Master Data yang Digunakan Tidak Dihapus
 
-Master data yang sudah digunakan TIDAK BOLEH dihapus secara fisik. Gunakan `ACTIVE/INACTIVE`.
+Master data yang sudah digunakan TIDAK BOLEH dihapus secara permanen. Gunakan `ACTIVE/INACTIVE`.
 
 Inactive berarti:
 
@@ -375,6 +375,15 @@ Official Report wajib menunjuk Budget Version yang digunakan agar revisi pagu be
 Pagu awal dan Budget Revision dikelola role `PIMPINAN` dalam Organization Scope.
 Admin hanya dapat melihat metadata yang diperlukan untuk audit dan tidak dapat
 membuat atau merevisi pagu.
+
+### BGT-06 — Pagu Awal Mengikuti Hierarki Planning
+
+Pagu awal ditetapkan untuk kombinasi unik Organization, Fiscal Year, Activity, dan
+Subactivity opsional. Activity wajib berada pada Program dan Organization yang
+dipilih; Subactivity, bila diisi, wajib menjadi anak Activity tersebut. Pembuatan
+Budget dan Budget Version 1 merupakan satu operasi atomik dan menghasilkan audit
+event `BUDGET_CREATED`. Kombinasi yang sudah tersedia hanya dapat diubah melalui
+Budget Revision.
 
 ---
 

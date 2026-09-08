@@ -38,14 +38,14 @@ export interface OrganizationSummary {
   completeness: number;
   budget: number;
   financialProgress: number;
-  physicalProgress: number;
+  performanceProgress: number;
   majorDeviationCount: number;
 }
 
 export interface PimpinanDashboardSummary {
   totalBudget: number;
   financialProgress: number;
-  physicalProgress: number;
+  performanceProgress: number;
   completeness: number;
   lateCount: number;
   criticalCount: number;

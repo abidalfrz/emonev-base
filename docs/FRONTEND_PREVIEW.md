@@ -39,7 +39,7 @@ Preview default tersedia pada `http://localhost:3000` dan memakai
 | `/pimpinan/review/{monitoringItemId}` | Evaluasi, Start Review, Request Revision, Verify, Re-open, dan timeline. |
 | `/pimpinan/organizations` | Daftar Organization dalam effective scope Pimpinan. |
 | `/pimpinan/organizations/{organizationId}` | Drill-down Institution → Organization → Program/Kegiatan → Monitoring Item. |
-| `/pimpinan/planning` | Pimpinan mengubah Target, membuat revisi pagu, dan mengatur severity threshold sesuai scope. |
+| `/pimpinan/planning` | Pimpinan menetapkan Target dan pagu awal, membuat revisi pagu, serta mengatur severity threshold sesuai scope. |
 | `/admin` | Ringkasan konfigurasi dan aktivitas audit terbaru. |
 | `/admin/institution` | Profil instansi serta header/footer laporan. |
 | `/admin/organizations` | Hierarki Organization dan aktivasi/nonaktivasi. |
@@ -128,7 +128,7 @@ tersedia di bawah antrean.
 | `MON-2026-079` | Period `CLOSED`; semua mutation ditolak. |
 | `MON-2026-083` | Resource di luar Organization Scope Pimpinan. |
 
-Dashboard menghitung capaian fisik sebagai indeks terhadap target yang dinormalisasi
+Dashboard menghitung capaian kinerja sebagai indeks terhadap target yang dinormalisasi
 menurut `performanceDirection`, kemudian ditimbang dengan pagu. Actual indikator
 yang berbeda tidak dirata-ratakan secara langsung.
 
@@ -149,7 +149,8 @@ yang berbeda tidak dirata-ratakan secara langsung.
 
 ## Skenario Pimpinan, Admin, dan Reporting
 
-- `/pimpinan/planning` menyediakan perubahan Target dengan version/reason, revisi
+- `/pimpinan/planning` menyediakan perubahan Target dengan version/reason,
+  penetapan pagu awal per Kegiatan/Subkegiatan sebagai Budget Version 1, revisi
   pagu append-only, serta Threshold dengan version, tanggal berlaku, dan alasan.
 - Seluruh mutation planning dilakukan sebagai Pimpinan dan dibatasi Organization Scope.
 

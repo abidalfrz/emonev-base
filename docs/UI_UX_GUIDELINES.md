@@ -99,13 +99,20 @@ Prioritaskan overview lintas organization, pengelolaan target/pagu/threshold,
 antrean review, deviasi, kelengkapan, evidence, permintaan revisi, verifikasi,
 dan laporan resmi.
 
-Form tambah Target berlaku untuk Dimension Kinerja, Fisik, dan Keuangan dengan
+Form tambah Target berlaku untuk Dimension Kinerja dan Keuangan dengan
 dependent selection `OPD → Kegiatan → Dimension → Indikator`. Pilihan anak
 dinonaktifkan sampai parent dipilih dan di-reset ketika parent atau Dimension
 berubah. Horizon Tahunan menyembunyikan Periode dan Value Type; horizon Periode
 mewajibkan keduanya. Satuan mengikuti Indicator, sedangkan Pagu aktif dan nominal
 ekuivalen hanya ditampilkan sebagai ringkasan untuk Dimension Keuangan. Form wajib
 memberikan feedback berhasil atau error setelah submit.
+
+Form penetapan pagu awal memakai dependent selection
+`OPD → Program → Kegiatan → Subkegiatan opsional`, kemudian Tahun Anggaran,
+Sumber Dana opsional, nominal IDR, tanggal berlaku, dan alasan. Pilihan anak
+dinonaktifkan sampai parent dipilih dan di-reset ketika parent berubah. Submit
+membuat Budget dan Budget Version 1; kombinasi identitas yang sudah mempunyai pagu
+harus diarahkan ke aksi revisi, bukan ditimpa atau dibuat duplikat.
 
 ### Admin
 

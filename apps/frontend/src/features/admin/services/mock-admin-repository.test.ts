@@ -37,6 +37,57 @@ describe("repository target keuangan preview", () => {
   });
 });
 
+describe("repository pagu Pimpinan preview", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("membuat pagu kegiatan dan Budget Version 1 secara atomik", async () => {
+    const repository = new MockAdminRepository();
+    const input = {
+      organizationId: "org-pupr",
+      fiscalYearId: "fy-2026",
+      activityId: "activity-pupr",
+      subactivityId: "subactivity-pupr",
+      amount: 12_500_000_000,
+      currency: "IDR" as const,
+      fundingSourceId: "funding-1",
+      effectiveAt: "2026-01-01",
+      reason: "Pagu awal program jalan tahun anggaran 2026",
+    };
+
+    const state = await repository.createBudget(input);
+    const created = state.budgets.find((budget) => budget.organizationId === "org-pupr");
+
+    expect(created).toEqual(expect.objectContaining({
+      fiscalYear: 2026,
+      activity: "Penyelenggaraan Jalan Kabupaten",
+      subactivity: "Pemeliharaan Jalan",
+      fundingSource: "APBD",
+      versions: [expect.objectContaining({ versionNumber: 1, amount: 12_500_000_000 })],
+    }));
+    expect(state.auditEvents[0]).toEqual(expect.objectContaining({
+      action: "BUDGET_CREATED",
+      actor: "Arif Pratama",
+    }));
+    await expect(repository.createBudget(input)).rejects.toThrow(/sudah tersedia/);
+  });
+
+  it("menolak subkegiatan yang tidak berada di bawah kegiatan", async () => {
+    const repository = new MockAdminRepository();
+
+    await expect(repository.createBudget({
+      organizationId: "org-pupr",
+      fiscalYearId: "fy-2026",
+      activityId: "activity-pupr",
+      subactivityId: "subactivity-health",
+      amount: 1_000_000,
+      currency: "IDR",
+      fundingSourceId: null,
+      effectiveAt: "2026-01-01",
+      reason: "Pagu awal",
+    })).rejects.toThrow(/Subkegiatan/);
+  });
+});
+
 describe("repository akses pengguna preview", () => {
   beforeEach(() => window.localStorage.clear());
 

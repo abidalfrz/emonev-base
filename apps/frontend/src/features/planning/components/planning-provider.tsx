@@ -15,6 +15,7 @@ import type {
   AdminOrganization,
   AdminPeriod,
   AdminTarget,
+  BudgetCreateInput,
   FiscalYear,
   MasterRecord,
   SeverityThreshold,
@@ -37,6 +38,7 @@ interface PlanningContextValue {
   loading: boolean;
   error: string | null;
   createTarget(input: TargetCreateInput): Promise<void>;
+  createBudget(input: BudgetCreateInput): Promise<void>;
   updateTarget(
     id: string,
     expectedVersion: number,
@@ -133,6 +135,7 @@ export function PlanningProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       createTarget: (input) => run(() => repository.createTarget(input)),
+      createBudget: (input) => run(() => repository.createBudget(input)),
       updateTarget: (id, version, targetValue, reason) =>
         run(() => repository.updateTarget(id, version, targetValue, reason)),
       reviseBudget: (id, version, amount, reason) =>

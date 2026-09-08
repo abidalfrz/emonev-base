@@ -1,6 +1,6 @@
 import { DomainPreviewError } from "@/features/monitoring/domain/policy";
 import type { Role } from "@/features/auth/domain";
-import type { AdminBudget, AdminOrganization, AdminPeriod, AdminTarget, BudgetVersion, ImportJob, InstitutionConfig, MasterRecord, MasterRecordInput, SeverityThreshold, TargetCreateInput } from "./types";
+import type { AdminBudget, AdminOrganization, AdminPeriod, AdminTarget, BudgetCreateInput, BudgetVersion, ImportJob, InstitutionConfig, MasterRecord, MasterRecordInput, SeverityThreshold, TargetCreateInput } from "./types";
 
 export function validateInstitution(input: InstitutionConfig) {
   const errors: Record<string, string> = {};
@@ -75,6 +75,42 @@ export function reviseBudget(budget: AdminBudget, expectedVersion: number, amoun
   const now = new Date().toISOString();
   const version: BudgetVersion = { versionNumber: current.versionNumber + 1, amount, effectiveAt: now.slice(0, 10), reason: reason.trim(), createdBy: "Arif Pratama", createdAt: now };
   return { ...budget, versions: [...budget.versions, version] };
+}
+
+export function validateBudgetCreate(input: BudgetCreateInput) {
+  if (!input.organizationId || !input.fiscalYearId || !input.activityId) {
+    throw new DomainPreviewError(
+      "VALIDATION_FAILED",
+      "OPD, tahun anggaran, dan kegiatan wajib dipilih.",
+    );
+  }
+  if (!Number.isFinite(input.amount) || input.amount < 0) {
+    throw new DomainPreviewError(
+      "VALIDATION_FAILED",
+      "Nilai pagu harus nol atau lebih besar.",
+    );
+  }
+  if (input.currency !== "IDR") {
+    throw new DomainPreviewError("VALIDATION_FAILED", "Currency baseline harus IDR.");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveAt)) {
+    throw new DomainPreviewError(
+      "VALIDATION_FAILED",
+      "Tanggal berlaku pagu wajib diisi.",
+    );
+  }
+  if (!input.reason.trim()) {
+    throw new DomainPreviewError(
+      "VALIDATION_FAILED",
+      "Alasan penetapan pagu wajib diisi.",
+    );
+  }
+  if (input.reason.trim().length > 1000) {
+    throw new DomainPreviewError(
+      "VALIDATION_FAILED",
+      "Alasan penetapan pagu maksimal 1000 karakter.",
+    );
+  }
 }
 
 export function updateTarget(

@@ -12,7 +12,7 @@
 
 ## 1. Product Overview
 
-Baseline Web E-Monev adalah platform monitoring dan evaluasi pemerintah yang menghubungkan rencana/target dengan realisasi kinerja, fisik, dan keuangan; membandingkan target dengan aktual; mencatat evaluasi; menjalankan review/revisi/verifikasi; serta menyajikan dashboard dan laporan.
+Baseline Web E-Monev adalah platform monitoring dan evaluasi pemerintah yang menghubungkan rencana/target dengan realisasi kinerja dan keuangan; membandingkan target dengan aktual; mencatat evaluasi; menjalankan review/revisi/verifikasi; serta menyajikan dashboard dan laporan.
 
 ### Product Goal
 
@@ -85,7 +85,9 @@ Sebagai pimpinan, saya ingin melihat realisasi lintas unit, membandingkan target
 - Review submission.
 - Lihat target, actual, deviasi.
 - Kelola target tahunan, periodik, dan kumulatif sesuai organization scope.
-- Kelola pagu dan revisinya menggunakan versioning.
+- Tetapkan pagu awal per kegiatan/subkegiatan melalui hierarki
+  `OPD → Program → Kegiatan → Subkegiatan opsional` dan kelola revisinya
+  menggunakan versioning.
 - Kelola severity threshold dan periode berlakunya.
 - Request revision.
 - Verify sebagai keputusan akhir.
@@ -469,14 +471,13 @@ Target, actual, dan deviasi dapat ditampilkan sebagai nilai periodik maupun kumu
 ### Configurable Dimensions
 
 - Kinerja.
-- Fisik.
 - Keuangan.
 
 ### Sections
 
 - Target vs Actual.
 - Trend periodik.
-- Physical vs Financial jika aktif.
+- Kinerja dan Keuangan.
 - Status Pelaporan.
 - Major Deviations.
 - Program/Kegiatan Summary.
@@ -602,7 +603,7 @@ Pimpinan menggunakan alur pembuatan Target berikut:
 ```text
 Pilih OPD
 → Pilih Kegiatan
-→ Pilih Dimension: Performance, Physical, atau Financial
+→ Pilih Dimension: Performance atau Financial
 → Pilih Indikator sesuai Dimension
 → Pilih Tahun dan Target Horizon
 → Jika Period: pilih Periode dan Value Type
@@ -613,7 +614,7 @@ Pilih OPD
 - Target `ANNUAL` tidak memiliki Periode dan Value Type.
 - Target `PERIOD` wajib memiliki Periode dan Value Type `PERIODIC` atau
   `CUMULATIVE`.
-- Target Performance dan Physical menggunakan satuan Indicator terkait.
+- Target Performance menggunakan satuan Indicator terkait.
 - Target Financial merupakan rencana penyerapan dan berbeda dari Pagu. Jika Pagu
   aktif tersedia, UI menampilkan estimasi nominal sebagai informasi; nilai yang
   disimpan tetap berupa persentase.
@@ -626,7 +627,6 @@ Pilih OPD
 Input:
 
 - Performance Actual jika aktif.
-- Physical Actual jika aktif.
 - Financial Actual jika aktif.
 - Tipe nilai realisasi: periodik/kumulatif.
 - Notes.
@@ -714,7 +714,7 @@ Kolom:
 
 - Target vs Actual.
 - Trend.
-- Physical vs Financial.
+- Kinerja dan Keuangan.
 - Organization Comparison.
 - Submission Completeness.
 - Major Deviations.
@@ -722,7 +722,7 @@ Kolom:
 
 ### Organization Table
 
-| Organization | Fisik | Keuangan | Kelengkapan | Pending | Aksi |
+| Organization | Kinerja | Keuangan | Kelengkapan | Pending | Aksi |
 |---|---:|---:|---:|---:|---|
 
 Tabel ringkasan Organization tidak menampilkan kolom deviasi. Nilai dan severity

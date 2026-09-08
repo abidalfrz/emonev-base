@@ -102,7 +102,7 @@ submission_status:
 DRAFT | SUBMITTED | IN_REVIEW | REVISION_REQUESTED | RESUBMITTED | VERIFIED
 
 dimension:
-PERFORMANCE | PHYSICAL | FINANCIAL
+PERFORMANCE | FINANCIAL
 
 value_type:
 PERIODIC | CUMULATIVE
@@ -446,7 +446,7 @@ created_at/by, updated_at/by, row_version
 | `unit_of_measure_id` | uuid | FK not null |
 | `code` | varchar(100) | business code |
 | `name` | varchar(500) | not null |
-| `dimension` | text | Performance/Physical/Financial |
+| `dimension` | text | Performance/Financial |
 | `aggregation_method` | text | explicit |
 | `performance_direction` | text | explicit |
 | `target_range_min` | numeric(30,6) | nullable |
@@ -1009,7 +1009,7 @@ Minimum seed local/test:
 - User Satker dan Pimpinan demo.
 - Fiscal Year dan Period Open.
 - Program/Activity/Subactivity.
-- Indicator untuk tiga dimension.
+- Indicator untuk dua dimension.
 - Target periodic/cumulative.
 - Budget V1.
 - Monitoring Item dan Draft sample.

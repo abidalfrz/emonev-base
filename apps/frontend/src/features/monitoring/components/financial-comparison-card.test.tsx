@@ -27,6 +27,12 @@ describe("FinancialComparisonCard", () => {
     expect(screen.getByText("Warning")).toBeInTheDocument();
     expect(screen.queryByText(/Threshold Keuangan default/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Setara Rp.3\.395\.000\.000/)).toBeInTheDocument();
+
+    const section = screen.getByRole("region", { name: "Anggaran dan capaian keuangan" });
+    const amountGrid = section.querySelector("dl");
+    expect(section).toHaveClass("min-w-0");
+    expect(amountGrid).toHaveClass("grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]");
+    expect(screen.getByText(/Rp.4\.850\.000\.000/)).toHaveClass("break-words");
   });
 
   it("menampilkan status eksplisit ketika target keuangan belum tersedia", () => {
