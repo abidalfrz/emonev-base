@@ -23,7 +23,7 @@ export function MonitoringDetailView({ id }: { id: string }) {
   const completeness = getCompleteness(item);
 
   return <div className="space-y-6">
-    <Link href="/monitoring" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary"><ArrowLeft size={18} /> Kembali ke Monitoring Saya</Link>
+    <Link href="/monitoring" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary"><ArrowLeft size={18} /> Kembali ke Monitoring Saya</Link>
     <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"><div className="max-w-3xl"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{item.code}</span><StatusBadge status={item.status} /><span className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-semibold">Periode {item.periodState === "OPEN" ? "Open" : "Closed"}</span></div><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{item.activity}</h1><p className="mt-2 text-sm text-muted-foreground">{item.program} · {item.period} {item.fiscalYear}</p></div>{editable && <Link href={`/monitoring/${item.id}/realisasi`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"><PencilSimple size={18} /> {item.status === "REVISION_REQUESTED" ? "Perbaiki laporan" : "Isi realisasi"}</Link>}</div>
 
     {item.periodState === "CLOSED" && <Banner tone="neutral" title="Periode telah ditutup" text="Seluruh mutation pelaporan ditolak. Data tetap tersedia dalam mode read-only." />}

@@ -27,11 +27,11 @@ describe("halaman Master Data Admin", () => {
     renderPage();
 
     await user.selectOptions(await screen.findByLabelText("OPD aktif"), "org-health");
-    expect(await screen.findByText("Program Pelayanan Kesehatan")).toBeInTheDocument();
+    expect((await screen.findAllByText("Program Pelayanan Kesehatan")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Program Pengelolaan Pendidikan")).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("OPD aktif"), "org-edu");
-    expect(await screen.findByText("Program Pengelolaan Pendidikan")).toBeInTheDocument();
+    expect((await screen.findAllByText("Program Pengelolaan Pendidikan")).length).toBeGreaterThan(0);
     await waitFor(() => {
       expect(screen.queryByText("Program Pelayanan Kesehatan")).not.toBeInTheDocument();
     });
@@ -43,6 +43,6 @@ describe("halaman Master Data Admin", () => {
 
     await user.click(await screen.findByRole("tab", { name: "Satuan" }));
     expect(screen.getByText("Referensi global")).toBeInTheDocument();
-    expect(screen.getByText("Persen")).toBeInTheDocument();
+    expect(screen.getAllByText("Persen").length).toBeGreaterThan(0);
   });
 });

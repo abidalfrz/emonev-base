@@ -175,7 +175,7 @@ export function NotificationPopover({ role }: { role: Role }) {
         role="dialog"
         aria-label="Daftar notifikasi"
         className={cn(
-          "absolute right-0 top-full z-50 mt-1 w-[min(22rem,calc(100vw-2rem))] origin-top-right rounded-xl border border-border bg-card shadow-lg transition duration-150",
+          "fixed inset-x-4 top-[4.25rem] z-50 max-h-[calc(100dvh-5.25rem)] overflow-y-auto rounded-xl border border-border bg-card shadow-lg transition duration-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[min(22rem,calc(100vw-2rem))] sm:origin-top-right",
           open ? "visible translate-y-0 opacity-100" : "invisible -translate-y-1 opacity-0",
         )}
       >

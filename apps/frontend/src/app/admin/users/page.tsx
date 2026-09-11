@@ -63,15 +63,15 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
   }
 
   return (
-    <article className="surface-card p-5">
-      <div className="flex items-start gap-3">
+    <article className="surface-card min-w-0 max-w-full p-5">
+      <div className="flex min-w-0 flex-wrap items-start gap-3">
         <UserCircle size={38} className="shrink-0 text-primary" aria-hidden="true" />
         <div className="min-w-0">
           <h2 className="font-bold">{user.name}</h2>
           <p className="truncate text-sm text-muted-foreground">{user.email}</p>
         </div>
         <span
-          className={`ml-auto ${user.status === "ACTIVE" ? "status-badge status-verified" : "status-badge status-draft"}`}
+          className={`${user.status === "ACTIVE" ? "status-badge status-verified" : "status-badge status-draft"} ml-auto shrink-0`}
         >
           {user.status === "ACTIVE" ? "Aktif" : "Nonaktif"}
         </span>
@@ -89,7 +89,7 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
               setRole(event.target.value as Role);
               setFeedback(null);
             }}
-            className="min-h-11 rounded-lg border border-border bg-card px-3 font-normal"
+            className="min-h-11 min-w-0 w-full rounded-lg border border-border bg-card px-3 font-normal"
           >
             <option value="ADMIN">Admin</option>
             <option value="SATKER">Satker</option>
@@ -110,7 +110,7 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
                 setFeedback(null);
               }}
               required
-              className="min-h-11 rounded-lg border border-border bg-card px-3 font-normal"
+              className="min-h-11 min-w-0 w-full rounded-lg border border-border bg-card px-3 font-normal"
             >
               {activeOpds.map((organization) => (
                 <option key={organization.id} value={organization.id}>
@@ -122,7 +122,7 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
         ) : (
           <div className="grid gap-1.5 text-sm">
             <span className="font-semibold">Scope akses</span>
-            <div className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-muted/50 px-3">
+            <div className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/50 px-3">
               <Buildings size={18} className="shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0">
                 <span className="block font-medium">{institution?.name ?? "Institution"}</span>
@@ -142,12 +142,12 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
         </p>
       )}
 
-      <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+      <div className="mt-5 flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:justify-end">
         <button
           type="button"
           onClick={toggleActive}
           disabled={saving}
-          className="min-h-10 rounded-lg border border-border px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-11 rounded-lg border border-border px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
         >
           {user.status === "ACTIVE" ? "Nonaktifkan" : "Aktifkan"}
         </button>
@@ -155,7 +155,7 @@ function UserAccessCard({ user, organizations, onUpdate }: UserAccessCardProps) 
           type="button"
           onClick={saveAccess}
           disabled={saving || (isSatker && !scopeId)}
-          className="flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
         >
           <FloppyDisk size={17} aria-hidden="true" />
           {saving ? "Menyimpan…" : "Simpan"}
@@ -192,7 +192,7 @@ export default function Page() {
             </label>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid min-w-0 gap-4 xl:grid-cols-2">
             {users.map((user) => (
               <UserAccessCard
                 key={user.id}

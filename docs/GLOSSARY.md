@@ -351,7 +351,13 @@ Nilai Actual sejak awal Tahun Anggaran sampai akhir Period terkait.
 
 ### Realization Revision — Revisi Realisasi
 
-Versi data Realization yang dibuat setelah perubahan atau re-open. Revision lama tetap dipertahankan untuk histori dan audit.
+Urutan perubahan data Realization yang dibuat setelah koreksi atau re-open. Revisi lama tetap dipertahankan untuk histori dan audit.
+
+Dalam antarmuka, istilah **Revisi** hanya dipakai untuk urutan perubahan
+Submission/Realisasi. Istilah **Versi** dipakai untuk snapshot atau konfigurasi
+domain yang diaudit, seperti Target, Pagu, Threshold, profil instansi, dan template
+laporan. Nomor versi teknis untuk optimistic concurrency atau token preview impor
+merupakan metadata internal dan tidak ditampilkan kepada user operasional.
 
 ### Reconciliation — Rekonsiliasi
 

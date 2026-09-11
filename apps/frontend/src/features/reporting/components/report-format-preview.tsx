@@ -196,7 +196,7 @@ function ExcelPreview({ rows, organization, period, official }: ReportFormatPrev
                 role="tab"
                 aria-selected={sheet === item}
                 onClick={() => setSheet(item)}
-                className={cn("min-h-10 border-x border-t px-3 text-xs font-medium", sheet === item ? "border-slate-300 bg-white text-emerald-800" : "border-transparent text-slate-600 hover:bg-slate-200")}
+                className={cn("min-h-11 border-x border-t px-3 text-xs font-medium", sheet === item ? "border-slate-300 bg-white text-emerald-800" : "border-transparent text-slate-600 hover:bg-slate-200")}
               >
                 {item}
               </button>

@@ -6,8 +6,8 @@ import type { ReviewAction } from "../domain/types";
 
 const copy: Record<Exclude<ReviewAction, "START_REVIEW">, { title: string; description: string; confirm: string }> = {
   REQUEST_REVISION: { title: "Minta perbaikan laporan", description: "Submission dikembalikan kepada Satker dan dapat diedit kembali.", confirm: "Kirim permintaan revisi" },
-  VERIFY: { title: "Tetapkan sebagai data resmi", description: "Revision aktif akan menjadi immutable dan dapat digunakan pada laporan resmi.", confirm: "Verifikasi submission" },
-  REOPEN: { title: "Buka kembali data Verified", description: "Revision resmi lama tetap immutable. Sistem membuat revision baru untuk dikoreksi Satker.", confirm: "Buat revision baru" },
+  VERIFY: { title: "Tetapkan sebagai data resmi", description: "Revisi aktif akan dikunci dan dapat digunakan pada laporan resmi.", confirm: "Verifikasi submission" },
+  REOPEN: { title: "Buka kembali data Verified", description: "Revisi resmi sebelumnya tetap terkunci. Sistem membuat revisi baru untuk dikoreksi Satker.", confirm: "Buat revisi baru" },
 };
 
 export function ReviewActionDialog({ action, pending, error, onClose, onConfirm }: { action: Exclude<ReviewAction, "START_REVIEW"> | null; pending: boolean; error: string | null; onClose: () => void; onConfirm: (input: { reason?: string; note?: string; confirmation?: boolean }) => void }) {

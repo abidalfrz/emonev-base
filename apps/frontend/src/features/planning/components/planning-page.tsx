@@ -166,7 +166,60 @@ export function PlanningPage() {
             Tambah target
           </button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-border xl:hidden">
+          {state.targets.map((target) => (
+            <article key={target.id} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-semibold">{target.indicator}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {target.activity} · {target.organization}
+                  </p>
+                </div>
+                <span className="status-badge status-submitted shrink-0">
+                  Versi {target.version}
+                </span>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Target</dt>
+                  <dd className="mt-1 font-semibold tabular-nums">{target.value}%</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Dimensi</dt>
+                  <dd className="mt-1 font-semibold">
+                    {target.dimension === "PERFORMANCE" ? "Kinerja" : "Keuangan"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Cakupan</dt>
+                  <dd className="mt-1 font-semibold">
+                    {target.horizon === "ANNUAL" ? "Tahunan" : target.period}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Sifat nilai</dt>
+                  <dd className="mt-1 font-semibold">
+                    {target.valueType === "CUMULATIVE"
+                      ? "Kumulatif"
+                      : target.valueType === "PERIODIC"
+                        ? "Periodik"
+                        : "Tidak berlaku"}
+                  </dd>
+                </div>
+              </dl>
+              <button
+                type="button"
+                onClick={() => openTarget(target)}
+                className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border px-3 font-semibold hover:bg-muted"
+              >
+                <PencilSimple aria-hidden="true" size={18} />
+                Ubah target
+              </button>
+            </article>
+          ))}
+        </div>
+        <div className="hidden overflow-x-auto xl:block">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="bg-muted text-xs uppercase text-muted-foreground">
               <tr>
@@ -200,12 +253,12 @@ export function PlanningPage() {
                   <td className="px-4 py-4 font-semibold tabular-nums">
                     {target.value}%
                   </td>
-                  <td className="px-4 py-4">v{target.version}</td>
+                  <td className="px-4 py-4">Versi {target.version}</td>
                   <td className="px-5 py-4 text-right">
                     <button
                       type="button"
                       onClick={() => openTarget(target)}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 font-semibold hover:bg-muted"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 font-semibold hover:bg-muted"
                     >
                       <PencilSimple aria-hidden="true" size={18} />
                       Ubah target
@@ -264,7 +317,7 @@ export function PlanningPage() {
                   {[...budget.versions].reverse().map((version) => (
                     <li key={version.versionNumber}>
                       <p className="text-sm font-semibold">
-                        v{version.versionNumber} · {rupiah.format(version.amount)}
+                        Versi {version.versionNumber} · {rupiah.format(version.amount)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {version.reason} · efektif{" "}
@@ -322,7 +375,7 @@ export function PlanningPage() {
             >
               <h3 className="font-bold">{threshold.dimension}</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                {threshold.organization} · versi {threshold.version}
+                {threshold.organization} · Versi {threshold.version}
               </p>
               <label className="mt-3 grid gap-1 text-xs font-semibold">
                 Warning gap
@@ -392,8 +445,8 @@ export function PlanningPage() {
             )}
             <h2 id="planning-dialog-title" className="mt-2 text-lg font-bold">
               {selectedTarget
-                ? `Ubah target · versi ${selectedTarget.version + 1}`
-                : `Revisi pagu · versi ${(selectedBudget?.versions.at(-1)?.versionNumber ?? 0) + 1}`}
+                ? `Ubah target · Versi ${selectedTarget.version + 1}`
+                : `Revisi pagu · Versi ${(selectedBudget?.versions.at(-1)?.versionNumber ?? 0) + 1}`}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Nilai sebelumnya tetap tersimpan dan dapat ditelusuri melalui audit trail.
@@ -468,7 +521,7 @@ export function PlanningPage() {
           onSubmit={async (input) => {
             await createBudget(input);
             setShowBudgetForm(false);
-            setSuccessMessage("Pagu awal berhasil disimpan sebagai Budget Version 1.");
+            setSuccessMessage("Pagu awal berhasil disimpan sebagai Pagu Versi 1.");
           }}
         />
       )}

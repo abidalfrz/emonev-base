@@ -147,6 +147,22 @@ Status yang boleh ditampilkan hanya:
 
 ## 8. Forms and Completeness
 
+### Metadata Versi dan Revisi
+
+- `Versi` digunakan untuk snapshot atau konfigurasi domain yang harus dapat
+  ditelusuri, yaitu Target, Pagu, Threshold, profil instansi pada halaman edit,
+  dan snapshot laporan resmi.
+- `Revisi` digunakan untuk urutan perubahan Submission/Realisasi. Jangan memakai
+  label `Version` untuk nomor revisi laporan.
+- Nomor versi teknis untuk optimistic concurrency, token preview impor, dan
+  metadata internal API tidak ditampilkan pada dashboard, daftar monitoring,
+  atau identitas submission.
+- Metadata versi tidak boleh diulang pada kartu ringkasan bila tidak membantu
+  user mengambil keputusan. Detail audit dan riwayat versi tetap
+  mempertahankannya.
+- Label UI menggunakan bentuk lengkap `Versi 2` atau `Revisi 2`, bukan singkatan
+  `v2`, agar maknanya jelas.
+
 - Label selalu terlihat; placeholder bukan pengganti label.
 - Field wajib diberi penanda teks, bukan warna saja.
 - Validasi ditampilkan dekat field dan ringkasan error difokuskan ketika terdapat

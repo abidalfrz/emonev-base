@@ -186,7 +186,7 @@ export function MonitoringListView({
             </div>
 
             <button
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-muted-foreground hover:bg-muted"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-muted-foreground hover:bg-muted"
               type="button"
               onClick={() => void reset()}
             >
@@ -423,8 +423,8 @@ function MonitoringRows({
                       aria-label={`${actionable ? actionLabel(item) : "Buka detail"} ${item.code}`}
                       className={
                         actionable
-                          ? "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-hover"
-                          : "inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary"
+                          ? "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-hover"
+                          : "inline-flex min-h-11 min-w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary"
                       }
                       href={href}
                     >

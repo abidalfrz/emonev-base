@@ -151,7 +151,7 @@ export function BudgetDialog({
           <div>
             <h2 id="budget-form-title" className="text-lg font-bold">Tetapkan pagu awal</h2>
             <p id="budget-form-description" className="mt-1 text-sm text-muted-foreground">
-              Pilih hierarki kegiatan dan simpan nominal pertama sebagai Budget Version 1.
+              Pilih hierarki kegiatan dan simpan nominal pertama sebagai Pagu Versi 1.
             </p>
           </div>
         </div>
@@ -231,7 +231,7 @@ export function BudgetDialog({
         <div className="mt-4 flex gap-3 rounded-lg bg-muted p-4 text-sm">
           <Info size={20} className="shrink-0 text-primary" aria-hidden="true" />
           <div>
-            <p className="font-semibold">Ringkasan Budget Version 1</p>
+            <p className="font-semibold">Ringkasan Pagu Versi 1</p>
             <p className="mt-1 text-muted-foreground">
               {Number.isFinite(numericAmount) && amount ? rupiah.format(numericAmount) : "Nominal belum diisi"} · Currency IDR. Perubahan setelah disimpan harus melalui revisi agar riwayat tetap utuh.
             </p>
