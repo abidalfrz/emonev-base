@@ -12,6 +12,7 @@
 | UI6-05 | Medium | Logout preview tidak mengarahkan pengguna dan kontrol role terlihat. | Hapus kontrol preview; logout menghapus sesi lalu menuju `/login`. | Resolved |
 | UI6-06 | Medium | Protected route menampilkan state lokal tanpa redirect anonymous. | Tambahkan role guard, redirect anonymous, dan Forbidden lintas role. | Resolved |
 | UI6-07 | High | Nilai Performance pada dashboard diberi label sebagai dimensi ketiga yang redundan. | Tetapkan baseline dua dimensi: Kinerja (`PERFORMANCE`) dan Keuangan (`FINANCIAL`); hapus dimensi redundan dari UI, fixture, tipe, OpenAPI, dan dokumen. | Resolved |
+| UI6-08 | Medium | Grafik tren Satker tidak mempunyai skala, legenda, pemisahan dimensi, atau konteks Program. | Gunakan line chart Target/Realisasi dengan tab Kinerja/Keuangan, filter Program, tooltip deviasi, metode agregasi, dan tabel data alternatif. | Resolved |
 
 Temuan baru selama product-owner review harus ditambahkan dengan severity, owner,
 keputusan, dan status sebelum approval.

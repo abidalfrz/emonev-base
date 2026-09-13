@@ -21,6 +21,17 @@ export interface TrendPoint {
   actual: number;
 }
 
+export type DashboardTrendDimension = "PERFORMANCE" | "FINANCIAL";
+
+export interface DashboardTrendSeries {
+  programId: string | null;
+  programName: string;
+  dimension: DashboardTrendDimension;
+  aggregationLabel: string;
+  summary: string;
+  points: TrendPoint[];
+}
+
 export interface MonitoringRow {
   id: string;
   organization: string;
@@ -40,8 +51,7 @@ export interface DashboardData {
   primaryAction: string;
   navigation: NavigationItem[];
   metrics: KpiMetric[];
-  trend: TrendPoint[];
-  trendSummary: string;
+  trendSeries: DashboardTrendSeries[];
   rows: MonitoringRow[];
   queueTitle: string;
 }

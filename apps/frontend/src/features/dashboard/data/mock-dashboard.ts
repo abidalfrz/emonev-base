@@ -1,5 +1,5 @@
 import type { Role } from "@/features/auth/domain";
-import type { DashboardData, MonitoringRow, TrendPoint } from "@/features/dashboard/types";
+import type { DashboardData, DashboardTrendSeries, MonitoringRow, TrendPoint } from "@/features/dashboard/types";
 
 const trend: TrendPoint[] = [
   { label: "Jan", target: 12, actual: 10 },
@@ -9,6 +9,131 @@ const trend: TrendPoint[] = [
   { label: "Mei", target: 64, actual: 61 },
   { label: "Jun", target: 76, actual: 72 },
 ];
+
+const satkerTrendSeries: DashboardTrendSeries[] = [
+  {
+    programId: null,
+    programName: "Semua program",
+    dimension: "PERFORMANCE",
+    aggregationLabel: "Agregasi kinerja: weighted average sesuai bobot indikator yang valid.",
+    summary: "Realisasi kinerja kumulatif mencapai 72% dari target 76% pada Juni, dengan deviasi -4 poin persentase.",
+    points: trend,
+  },
+  {
+    programId: "program-health-services",
+    programName: "Program Pelayanan Kesehatan",
+    dimension: "PERFORMANCE",
+    aggregationLabel: "Agregasi kinerja program: weighted average sesuai bobot indikator yang valid.",
+    summary: "Realisasi kinerja Program Pelayanan Kesehatan mencapai 78% dari target 82% pada Juni.",
+    points: [
+      { label: "Jan", target: 15, actual: 14 },
+      { label: "Feb", target: 28, actual: 25 },
+      { label: "Mar", target: 42, actual: 39 },
+      { label: "Apr", target: 56, actual: 52 },
+      { label: "Mei", target: 70, actual: 67 },
+      { label: "Jun", target: 82, actual: 78 },
+    ],
+  },
+  {
+    programId: "program-disease-prevention",
+    programName: "Program Pencegahan dan Pengendalian Penyakit",
+    dimension: "PERFORMANCE",
+    aggregationLabel: "Agregasi kinerja program: weighted average sesuai bobot indikator yang valid.",
+    summary: "Realisasi kinerja Program Pencegahan dan Pengendalian Penyakit mencapai 70% dari target 74% pada Juni.",
+    points: [
+      { label: "Jan", target: 10, actual: 8 },
+      { label: "Feb", target: 22, actual: 19 },
+      { label: "Mar", target: 35, actual: 31 },
+      { label: "Apr", target: 48, actual: 45 },
+      { label: "Mei", target: 60, actual: 57 },
+      { label: "Jun", target: 74, actual: 70 },
+    ],
+  },
+  {
+    programId: "program-health-resources",
+    programName: "Program Sumber Daya Kesehatan",
+    dimension: "PERFORMANCE",
+    aggregationLabel: "Agregasi kinerja program: weighted average sesuai bobot indikator yang valid.",
+    summary: "Realisasi kinerja Program Sumber Daya Kesehatan mencapai 75% dari target 76% pada Juni.",
+    points: [
+      { label: "Jan", target: 11, actual: 10 },
+      { label: "Feb", target: 23, actual: 21 },
+      { label: "Mar", target: 37, actual: 36 },
+      { label: "Apr", target: 50, actual: 49 },
+      { label: "Mei", target: 64, actual: 62 },
+      { label: "Jun", target: 76, actual: 75 },
+    ],
+  },
+  {
+    programId: null,
+    programName: "Semua program",
+    dimension: "FINANCIAL",
+    aggregationLabel: "Agregasi keuangan: total target nominal dan realisasi dibagi total pagu aktif.",
+    summary: "Realisasi keuangan kumulatif mencapai 66% dari pagu, dibandingkan target penyerapan 70% pada Juni.",
+    points: [
+      { label: "Jan", target: 8, actual: 6 },
+      { label: "Feb", target: 18, actual: 15 },
+      { label: "Mar", target: 30, actual: 27 },
+      { label: "Apr", target: 42, actual: 38 },
+      { label: "Mei", target: 55, actual: 51 },
+      { label: "Jun", target: 70, actual: 66 },
+    ],
+  },
+  {
+    programId: "program-health-services",
+    programName: "Program Pelayanan Kesehatan",
+    dimension: "FINANCIAL",
+    aggregationLabel: "Agregasi keuangan program: realisasi dan target nominal terhadap pagu aktif program.",
+    summary: "Realisasi keuangan Program Pelayanan Kesehatan mencapai 69% dari pagu, dibandingkan target 72% pada Juni.",
+    points: [
+      { label: "Jan", target: 9, actual: 7 },
+      { label: "Feb", target: 20, actual: 17 },
+      { label: "Mar", target: 32, actual: 29 },
+      { label: "Apr", target: 45, actual: 42 },
+      { label: "Mei", target: 58, actual: 55 },
+      { label: "Jun", target: 72, actual: 69 },
+    ],
+  },
+  {
+    programId: "program-disease-prevention",
+    programName: "Program Pencegahan dan Pengendalian Penyakit",
+    dimension: "FINANCIAL",
+    aggregationLabel: "Agregasi keuangan program: realisasi dan target nominal terhadap pagu aktif program.",
+    summary: "Realisasi keuangan Program Pencegahan dan Pengendalian Penyakit mencapai 61% dari pagu, dibandingkan target 68% pada Juni.",
+    points: [
+      { label: "Jan", target: 7, actual: 5 },
+      { label: "Feb", target: 16, actual: 13 },
+      { label: "Mar", target: 28, actual: 24 },
+      { label: "Apr", target: 40, actual: 35 },
+      { label: "Mei", target: 53, actual: 47 },
+      { label: "Jun", target: 68, actual: 61 },
+    ],
+  },
+  {
+    programId: "program-health-resources",
+    programName: "Program Sumber Daya Kesehatan",
+    dimension: "FINANCIAL",
+    aggregationLabel: "Agregasi keuangan program: realisasi dan target nominal terhadap pagu aktif program.",
+    summary: "Realisasi keuangan Program Sumber Daya Kesehatan mencapai 67% dari pagu, dibandingkan target 69% pada Juni.",
+    points: [
+      { label: "Jan", target: 8, actual: 7 },
+      { label: "Feb", target: 17, actual: 16 },
+      { label: "Mar", target: 29, actual: 28 },
+      { label: "Apr", target: 41, actual: 39 },
+      { label: "Mei", target: 54, actual: 52 },
+      { label: "Jun", target: 69, actual: 67 },
+    ],
+  },
+];
+
+const fallbackTrendSeries = (summary: string): DashboardTrendSeries[] => [{
+  programId: null,
+  programName: "Semua program",
+  dimension: "PERFORMANCE",
+  aggregationLabel: "Agregasi kinerja mengikuti metode indikator yang dikonfigurasi.",
+  summary,
+  points: trend,
+}];
 
 const rows: MonitoringRow[] = [
   { id: "MON-2026-041", organization: "Dinas Kesehatan", activity: "Peningkatan Layanan Kesehatan Dasar", period: "Triwulan II", target: "76%", actual: "72%", completeness: 100, status: "SUBMITTED" },
@@ -36,8 +161,7 @@ export const dashboardFixtures: Record<Role, DashboardData> = {
       { label: "Sudah dikirim", value: "14", helper: "Menunggu review", trend: "58% dari total", tone: "primary" },
       { label: "Kelengkapan", value: "91%", helper: "Naik 6% dari TW I", trend: "Target 95%", tone: "success" },
     ],
-    trend,
-    trendSummary: "Realisasi kumulatif mencapai 72% dari target 76% pada Juni, dengan deviasi -4 poin persentase.",
+    trendSeries: satkerTrendSeries,
     rows: rows.filter((row) => row.organization === "Dinas Kesehatan" || row.status === "DRAFT"),
     queueTitle: "Monitoring yang perlu ditindaklanjuti",
   },
@@ -54,8 +178,7 @@ export const dashboardFixtures: Record<Role, DashboardData> = {
       { label: "Verified", value: "86", helper: "Periode berjalan", trend: "+14 minggu ini", tone: "success" },
       { label: "Deviasi tinggi", value: "7", helper: "Butuh perhatian", trend: "Turun dari 11", tone: "danger" },
     ],
-    trend,
-    trendSummary: "Realisasi agregat berada 4 poin di bawah target Juni. Tujuh item memiliki severity tinggi dan memerlukan drill-down.",
+    trendSeries: fallbackTrendSeries("Realisasi agregat berada 4 poin di bawah target Juni. Tujuh item memiliki severity tinggi dan memerlukan drill-down."),
     rows,
     queueTitle: "Submission terbaru lintas OPD",
   },
@@ -72,8 +195,7 @@ export const dashboardFixtures: Record<Role, DashboardData> = {
       { label: "Periode aktif", value: "TW II", helper: "Berakhir 30 Jun 2026", tone: "success" },
       { label: "Data perlu validasi", value: "9", helper: "Target dan mapping", tone: "warning" },
     ],
-    trend,
-    trendSummary: "Sebanyak 96% master data siap digunakan. Sembilan record memerlukan validasi sebelum periode berikutnya dibuka.",
+    trendSeries: fallbackTrendSeries("Sebanyak 96% master data siap digunakan. Sembilan record memerlukan validasi sebelum periode berikutnya dibuka."),
     rows: rows.slice(0, 4),
     queueTitle: "Aktivitas data terbaru",
   },

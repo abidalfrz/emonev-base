@@ -588,6 +588,9 @@ menyatakan kemampuan yang belum tersedia:
 - Ubah KPI, tren, tabel, dan major-deviation copy agar menyebut Kinerja secara jelas.
 - KPI Performance diberi label Kinerja pada seluruh halaman.
 - Financial hanya menampilkan realisasi terhadap pagu sampai target penyerapan tersedia.
+- `IMPLEMENTED`: Grafik tren memisahkan Kinerja dan Keuangan, menyediakan filter
+  Program, menampilkan Target/Realisasi kumulatif, serta menjelaskan metode agregasi
+  untuk mode seluruh Program.
 
 #### Monitoring Saya dan Detail Monitoring Item
 

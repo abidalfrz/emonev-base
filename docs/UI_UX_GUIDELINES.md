@@ -189,6 +189,15 @@ Status yang boleh ditampilkan hanya:
   ditampilkan karena detail aksi tersedia pada timeline halaman detail.
 - Loading memakai skeleton yang mengikuti bentuk konten.
 - Chart memiliki judul, unit, legenda, tooltip, dan alternatif tabel/ringkasan.
+- Grafik tren dashboard Satker memisahkan Kinerja dan Keuangan melalui kontrol
+  dimensi, menyediakan filter `Semua program` atau satu Program, dan hanya
+  menampilkan dua seri dalam satu waktu: Target serta Realisasi.
+- Tren Kinerja lintas Program hanya ditampilkan jika Aggregation Method dan bobotnya
+  valid. Tren Keuangan lintas Program dihitung dari total target nominal serta
+  realisasi terhadap total Pagu aktif, bukan rata-rata persentase Program.
+- Grafik tren menggunakan sumbu persentase yang terlihat, garis Target putus-putus,
+  garis Realisasi solid, tooltip berisi deviasi, nilai periode terakhir, dan tabel
+  data alternatif yang dapat dibuka dengan keyboard.
 - Jangan merata-ratakan indikator tanpa aggregation method eksplisit.
 - Warna chart menggunakan seri terbatas dan konsisten.
 - Deviasi menampilkan Actual, Target, nilai selisih, arah indikator, dan severity.

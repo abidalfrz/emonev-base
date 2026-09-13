@@ -482,6 +482,12 @@ Target, actual, dan deviasi dapat ditampilkan sebagai nilai periodik maupun kumu
 - Major Deviations.
 - Program/Kegiatan Summary.
 
+Grafik tren memisahkan Dimension Kinerja dan Keuangan dan hanya membandingkan
+Target dengan Actual untuk satu Dimension pada satu waktu. User dapat memilih
+`Semua program` atau satu Program. Agregat seluruh Program wajib mengikuti
+Aggregation Method yang valid; Keuangan menggunakan total target nominal dan
+realisasi terhadap total Pagu aktif, bukan rata-rata persentase Program.
+
 ### Interaction
 
 **Klik Total Anggaran**  

@@ -2183,6 +2183,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/DashboardSummaryResponse'
 
+  /dashboards/satker/trend:
+    get:
+      tags: [Dashboards]
+      operationId: getSatkerDashboardTrend
+      summary: Mendapatkan tren target dan realisasi Satker per dimension dan Program.
+      description: |
+        Mengembalikan nilai kumulatif untuk grafik dashboard. Agregasi Kinerja
+        mengikuti Aggregation Method indikator dan menolak agregasi yang tidak valid.
+        Agregasi Keuangan berasal dari total target nominal dan realisasi terhadap
+        total pagu aktif pada scope yang sama.
+      x-required-roles: [SATKER]
+      parameters:
+        - $ref: '#/components/parameters/FiscalYearFilter'
+        - $ref: '#/components/parameters/PeriodFilter'
+        - $ref: '#/components/parameters/OrganizationFilter'
+        - $ref: '#/components/parameters/ProgramFilter'
+        - $ref: '#/components/parameters/DimensionFilter'
+        - $ref: '#/components/parameters/ValueTypeFilter'
+      responses:
+        '200':
+          description: Tren dashboard Satker dan pilihan Program dalam scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTrendResponse'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
   /dashboards/pimpinan/summary:
     get:
       tags: [Dashboards]
@@ -2678,6 +2706,18 @@ components:
       in: query
       schema:
         $ref: '#/components/schemas/Uuid'
+    ProgramFilter:
+      name: programId
+      in: query
+      description: Kosong berarti agregat seluruh Program yang dapat diagregasi dalam scope.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    DimensionFilter:
+      name: dimension
+      in: query
+      schema:
+        $ref: '#/components/schemas/Dimension'
+      required: true
     ValueTypeFilter:
       name: valueType
       in: query
@@ -4616,6 +4656,87 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/DashboardSummary'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    DashboardProgramOption:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+        name:
+          type: string
+
+    DashboardTrendPoint:
+      type: object
+      required: [bucketStart, label, target, actual, deviation]
+      properties:
+        bucketStart:
+          type: string
+          format: date
+        label:
+          type: string
+          description: Label waktu terlokalisasi untuk tampilan, misalnya Jan atau Triwulan I.
+        target:
+          $ref: '#/components/schemas/Decimal'
+        actual:
+          $ref: '#/components/schemas/Decimal'
+        deviation:
+          $ref: '#/components/schemas/Decimal'
+
+    DashboardTrend:
+      type: object
+      required:
+        - fiscalYearId
+        - periodId
+        - organizationId
+        - programId
+        - dimension
+        - valueType
+        - unit
+        - aggregationMethod
+        - aggregationDescription
+        - programOptions
+        - points
+      properties:
+        fiscalYearId:
+          $ref: '#/components/schemas/Uuid'
+        periodId:
+          $ref: '#/components/schemas/Uuid'
+        organizationId:
+          $ref: '#/components/schemas/Uuid'
+        programId:
+          type: [string, 'null']
+          format: uuid
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        valueType:
+          $ref: '#/components/schemas/ValueType'
+        unit:
+          type: string
+          example: '%'
+        aggregationMethod:
+          $ref: '#/components/schemas/AggregationMethod'
+        aggregationDescription:
+          type: string
+        programOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardProgramOption'
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardTrendPoint'
+
+    DashboardTrendResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/DashboardTrend'
         meta:
           $ref: '#/components/schemas/RequestMeta'
 

@@ -107,6 +107,10 @@ State tambahan:
 - Unauthorized/session expiry: logout atau jalankan skenario expiry dari test harness;
   kontrol expiry tidak ditampilkan pada header reviewer.
 - Riwayat Submission: `/submissions`; Draft yang belum pernah dikirim tidak masuk daftar.
+- Dashboard Satker menyediakan tren kumulatif Kinerja dan Keuangan dengan filter
+  Program. Mode `Semua program` memakai agregasi eksplisit, sedangkan grafik
+  menampilkan skala, legenda, tooltip deviasi, nilai akhir, serta tabel data
+  alternatif.
 - Empty/error riwayat: `/submissions?scenario=empty` dan `/submissions?scenario=error`.
 
 ## Skenario Deterministik Pimpinan

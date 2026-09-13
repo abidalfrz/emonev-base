@@ -1300,6 +1300,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboards/satker/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mendapatkan tren target dan realisasi Satker per dimension dan Program.
+         * @description Mengembalikan nilai kumulatif untuk grafik dashboard. Agregasi Kinerja
+         *     mengikuti Aggregation Method indikator dan menolak agregasi yang tidak valid.
+         *     Agregasi Keuangan berasal dari total target nominal dan realisasi terhadap
+         *     total pagu aktif pada scope yang sama.
+         */
+        get: operations["getSatkerDashboardTrend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/pimpinan/summary": {
         parameters: {
             query?: never;
@@ -2315,6 +2338,39 @@ export interface components {
             data: components["schemas"]["DashboardSummary"];
             meta: components["schemas"]["RequestMeta"];
         };
+        DashboardProgramOption: {
+            id: components["schemas"]["Uuid"];
+            code: string;
+            name: string;
+        };
+        DashboardTrendPoint: {
+            /** Format: date */
+            bucketStart: string;
+            /** @description Label waktu terlokalisasi untuk tampilan, misalnya Jan atau Triwulan I. */
+            label: string;
+            target: components["schemas"]["Decimal"];
+            actual: components["schemas"]["Decimal"];
+            deviation: components["schemas"]["Decimal"];
+        };
+        DashboardTrend: {
+            fiscalYearId: components["schemas"]["Uuid"];
+            periodId: components["schemas"]["Uuid"];
+            organizationId: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            programId: string | null;
+            dimension: components["schemas"]["Dimension"];
+            valueType: components["schemas"]["ValueType"];
+            /** @example % */
+            unit: string;
+            aggregationMethod: components["schemas"]["AggregationMethod"];
+            aggregationDescription: string;
+            programOptions: components["schemas"]["DashboardProgramOption"][];
+            points: components["schemas"]["DashboardTrendPoint"][];
+        };
+        DashboardTrendResponse: {
+            data: components["schemas"]["DashboardTrend"];
+            meta: components["schemas"]["RequestMeta"];
+        };
         OrganizationComparison: {
             organization: components["schemas"]["OrganizationBrief"];
             performanceActual?: components["schemas"]["Decimal"] | null;
@@ -2582,6 +2638,9 @@ export interface components {
         FiscalYearFilter: components["schemas"]["Uuid"];
         PeriodFilter: components["schemas"]["Uuid"];
         OrganizationFilter: components["schemas"]["Uuid"];
+        /** @description Kosong berarti agregat seluruh Program yang dapat diagregasi dalam scope. */
+        ProgramFilter: components["schemas"]["Uuid"];
+        DimensionFilter: components["schemas"]["Dimension"];
         ValueTypeFilter: components["schemas"]["ValueType"];
     };
     requestBodies: never;
@@ -5088,6 +5147,35 @@ export interface operations {
                     "application/json": components["schemas"]["DashboardSummaryResponse"];
                 };
             };
+        };
+    };
+    getSatkerDashboardTrend: {
+        parameters: {
+            query: {
+                fiscalYearId: components["parameters"]["FiscalYearFilter"];
+                periodId: components["parameters"]["PeriodFilter"];
+                organizationId?: components["parameters"]["OrganizationFilter"];
+                /** @description Kosong berarti agregat seluruh Program yang dapat diagregasi dalam scope. */
+                programId?: components["parameters"]["ProgramFilter"];
+                dimension: components["parameters"]["DimensionFilter"];
+                valueType?: components["parameters"]["ValueTypeFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tren dashboard Satker dan pilihan Program dalam scope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTrendResponse"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getPimpinanDashboardSummary: {
