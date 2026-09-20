@@ -2537,6 +2537,188 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /admin/import-templates/full:
+    get:
+      tags: [Imports]
+      operationId: downloadFullImportTemplate
+      summary: Mengunduh workbook terpadu Excel-first berisi seluruh data aktif.
+      x-required-roles: [ADMIN]
+      responses:
+        '200':
+          description: Workbook XLSX dengan stable ID dan optimistic version.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /imports/{importId}/sections:
+    get:
+      tags: [Imports]
+      operationId: listImportSections
+      summary: Melihat status validasi dan approval setiap bagian workbook.
+      x-required-roles: [ADMIN, PIMPINAN, SATKER]
+      parameters: [{ $ref: '#/components/parameters/ImportId' }]
+      responses:
+        '200': { description: Bagian import menurut pemilik domain. }
+
+  /pimpinan/imports/{importId}/approve:
+    post:
+      tags: [Imports]
+      operationId: approvePlanningImportSections
+      summary: Menyetujui Target, Pagu, dan Checklist hasil staging workbook.
+      x-required-roles: [PIMPINAN]
+      x-audit-event: IMPORT_SECTION_APPROVED
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Bagian milik Pimpinan disetujui. }
+
+  /satker/imports/{importId}/approve:
+    post:
+      tags: [Imports]
+      operationId: acceptOperationalImportSections
+      summary: Menerima data operasional hasil import sebagai Draft.
+      x-required-roles: [SATKER]
+      x-audit-event: IMPORT_SECTION_APPROVED
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Bagian operasional diterima sebagai Draft. }
+
+  /planning/tree:
+    get:
+      tags: [Programs]
+      operationId: getPlanningTree
+      summary: Mendapatkan hierarki dan rollup Pagu/Realisasi dari Subkegiatan.
+      x-required-roles: [ADMIN, PIMPINAN, SATKER]
+      responses:
+        '200': { description: Hierarki planning dengan nilai parent terhitung. }
+
+  /pimpinan/checklists:
+    get:
+      tags: [Monitoring Items]
+      operationId: listMonitoringChecklists
+      x-required-roles: [PIMPINAN]
+      responses:
+        '200': { description: Daftar checklist monitoring. }
+    post:
+      tags: [Monitoring Items]
+      operationId: createMonitoringChecklist
+      x-required-roles: [PIMPINAN]
+      x-audit-event: CHECKLIST_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Checklist Draft dibuat. }
+
+  /pimpinan/checklists/{checklistId}/publish:
+    post:
+      tags: [Monitoring Items]
+      operationId: publishMonitoringChecklist
+      x-required-roles: [PIMPINAN]
+      x-audit-event: CHECKLIST_PUBLISHED
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Checklist dipublikasikan. }
+
+  /monitoring-items/{monitoringItemId}/packages:
+    get:
+      tags: [Monitoring Items]
+      operationId: listProcurementPackages
+      x-required-roles: [SATKER, PIMPINAN]
+      parameters: [{ $ref: '#/components/parameters/MonitoringItemId' }]
+      responses:
+        '200': { description: Paket dan Penawaran pada Monitoring Item. }
+    post:
+      tags: [Monitoring Items]
+      operationId: createProcurementPackage
+      x-required-roles: [SATKER]
+      x-audit-event: PROCUREMENT_PACKAGE_CREATED
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Paket dan HPS tersimpan. }
+
+  /monitoring-items/{monitoringItemId}/packages/{packageId}/offers:
+    post:
+      tags: [Monitoring Items]
+      operationId: createOffer
+      x-required-roles: [SATKER]
+      x-audit-event: OFFER_CREATED
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+        - name: packageId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Penawaran tersimpan dan dapat membawa warning. }
+
+  /pimpinan/budget-transfers/preview:
+    post:
+      tags: [Budgets]
+      operationId: previewBudgetTransfer
+      x-required-roles: [PIMPINAN]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: Before, delta, after, warning, dan blocking error. }
+
+  /pimpinan/budget-transfers/confirm:
+    post:
+      tags: [Budgets]
+      operationId: confirmBudgetTransfer
+      x-required-roles: [PIMPINAN]
+      x-audit-event: BUDGET_TRANSFER_CONFIRMED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [previewVersion, reason]
+              properties:
+                previewVersion: { type: string }
+                reason: { type: string, minLength: 10 }
+      responses:
+        '201': { description: Versi Pagu sumber dan tujuan dibuat atomik. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2883,6 +3065,7 @@ components:
     ImportResourceType:
       type: string
       enum:
+        - FULL_WORKBOOK
         - ORGANIZATIONS
         - PROGRAMS
         - ACTIVITIES
@@ -4082,7 +4265,7 @@ components:
 
     Budget:
       type: object
-      required: [id, organizationId, fiscalYearId, activityId, activeVersion]
+      required: [id, organizationId, fiscalYearId, activityId, subactivityId, activeVersion]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4093,14 +4276,13 @@ components:
         activityId:
           $ref: '#/components/schemas/Uuid'
         subactivityId:
-          type: [string, 'null']
-          format: uuid
+          $ref: '#/components/schemas/Uuid'
         activeVersion:
           $ref: '#/components/schemas/BudgetVersion'
 
     BudgetCreateRequest:
       type: object
-      required: [organizationId, fiscalYearId, activityId, amount, currency, effectiveAt, reason]
+      required: [organizationId, fiscalYearId, activityId, subactivityId, amount, currency, effectiveAt, reason]
       properties:
         organizationId:
           $ref: '#/components/schemas/Uuid'
@@ -4109,8 +4291,7 @@ components:
         activityId:
           $ref: '#/components/schemas/Uuid'
         subactivityId:
-          type: [string, 'null']
-          format: uuid
+          $ref: '#/components/schemas/Uuid'
         amount:
           $ref: '#/components/schemas/Decimal'
         currency:

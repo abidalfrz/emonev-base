@@ -26,6 +26,28 @@ export interface WorkflowHistoryEntry {
   occurredAt: string;
 }
 
+export interface ProcurementOffer {
+  id: string;
+  code: string;
+  vendor: string;
+  amount: number;
+  selected: boolean;
+  warning?: string;
+}
+
+export interface ProcurementPackage {
+  id: string;
+  monitoringItemId: string;
+  code: string;
+  name: string;
+  hps: number;
+  offers: ProcurementOffer[];
+  version: number;
+}
+
+export interface ProcurementPackageInput { code: string; name: string; hps: number; }
+export interface ProcurementOfferInput { code: string; vendor: string; amount: number; selected: boolean; }
+
 export interface MonitoringItem {
   id: string;
   code: string;
@@ -51,6 +73,8 @@ export interface MonitoringItem {
   budget: number;
   budgetVersion: number;
   budgetRealization: number;
+  remainingBudget?: number;
+  packages?: ProcurementPackage[];
   financialTarget: number | null;
   status: SubmissionStatus;
   allowedActions: AllowedAction[];

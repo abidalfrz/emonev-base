@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import type { EvidenceFile, MonitoringFilters, MonitoringItem, RealizationDraftRequest } from "../domain/types";
+import type { EvidenceFile, MonitoringFilters, MonitoringItem, ProcurementOfferInput, ProcurementPackageInput, RealizationDraftRequest } from "../domain/types";
 import { createMonitoringRepository } from "../services/create-monitoring-repository";
 
 interface MonitoringContextValue {
@@ -15,6 +15,8 @@ interface MonitoringContextValue {
   transition: (id: string, action: "SUBMIT" | "RESUBMIT") => Promise<MonitoringItem>;
   addEvidence: (id: string, evidence: EvidenceFile) => Promise<MonitoringItem>;
   removeEvidence: (id: string, evidenceId: string) => Promise<MonitoringItem>;
+  addPackage: (id: string, input: ProcurementPackageInput) => Promise<MonitoringItem>;
+  addOffer: (id: string, packageId: string, input: ProcurementOfferInput) => Promise<MonitoringItem>;
   reset: () => Promise<void>;
 }
 
@@ -46,6 +48,8 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
     transition: async (id, action) => update(action === "SUBMIT" ? await repository.submit(id) : await repository.resubmit(id)),
     addEvidence: async (id, evidence) => update(await repository.addEvidence(id, evidence)),
     removeEvidence: async (id, evidenceId) => update(await repository.removeEvidence(id, evidenceId)),
+    addPackage: async (id, input) => update(await repository.addPackage(id, input)),
+    addOffer: async (id, packageId, input) => update(await repository.addOffer(id, packageId, input)),
     reset: async () => { setItems(await repository.reset()); setError(null); },
   }), [error, items, loading, refresh, repository]);
 

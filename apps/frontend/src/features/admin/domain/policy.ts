@@ -78,10 +78,10 @@ export function reviseBudget(budget: AdminBudget, expectedVersion: number, amoun
 }
 
 export function validateBudgetCreate(input: BudgetCreateInput) {
-  if (!input.organizationId || !input.fiscalYearId || !input.activityId) {
+  if (!input.organizationId || !input.fiscalYearId || !input.activityId || !input.subactivityId) {
     throw new DomainPreviewError(
       "VALIDATION_FAILED",
-      "OPD, tahun anggaran, dan kegiatan wajib dipilih.",
+      "OPD, tahun anggaran, kegiatan, dan subkegiatan wajib dipilih.",
     );
   }
   if (!Number.isFinite(input.amount) || input.amount < 0) {

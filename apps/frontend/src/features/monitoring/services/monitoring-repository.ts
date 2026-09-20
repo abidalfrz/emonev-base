@@ -1,4 +1,4 @@
-import type { EvidenceFile, MonitoringFilters, MonitoringItem, RealizationDraftRequest } from "../domain/types";
+import type { EvidenceFile, MonitoringFilters, MonitoringItem, ProcurementOfferInput, ProcurementPackageInput, RealizationDraftRequest } from "../domain/types";
 
 export interface MonitoringRepository {
   list(filters?: MonitoringFilters): Promise<MonitoringItem[]>;
@@ -8,5 +8,7 @@ export interface MonitoringRepository {
   resubmit(id: string): Promise<MonitoringItem>;
   addEvidence(id: string, evidence: EvidenceFile): Promise<MonitoringItem>;
   removeEvidence(id: string, evidenceId: string): Promise<MonitoringItem>;
+  addPackage(id: string, input: ProcurementPackageInput): Promise<MonitoringItem>;
+  addOffer(id: string, packageId: string, input: ProcurementOfferInput): Promise<MonitoringItem>;
   reset(): Promise<MonitoringItem[]>;
 }

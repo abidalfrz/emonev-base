@@ -61,6 +61,7 @@ describe("BudgetDialog", () => {
     await user.selectOptions(screen.getByLabelText("OPD"), "org-health");
     await user.selectOptions(screen.getByLabelText("Program"), "program-health");
     await user.selectOptions(screen.getByLabelText("Kegiatan"), "activity-health");
+    await user.selectOptions(screen.getByLabelText("Subkegiatan"), "subactivity-health");
 
     expect(screen.getByText("Pagu dengan identitas ini sudah tersedia.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Simpan pagu awal" })).toBeDisabled();

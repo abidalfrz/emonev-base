@@ -72,7 +72,7 @@ export function BudgetDialog({
   );
   const selectedFiscalYear = fiscalYears.find((year) => year.id === fiscalYearId);
   const numericAmount = Number(amount);
-  const normalizedSubactivityId = subactivityId || null;
+  const normalizedSubactivityId = subactivityId;
   const duplicateBudget = budgets.find(
     (budget) => budget.organizationId === organizationId
       && budget.fiscalYearId === fiscalYearId
@@ -189,9 +189,9 @@ export function BudgetDialog({
           </label>
 
           <label className="grid gap-1.5 text-sm font-semibold">
-            Subkegiatan <span className="font-normal text-muted-foreground">(opsional)</span>
-            <select disabled={!activityId} value={subactivityId} onChange={(event) => setSubactivityId(event.target.value)} className="min-h-11 rounded-lg border border-border bg-background px-3 font-normal disabled:cursor-not-allowed disabled:bg-muted">
-              <option value="">Tanpa subkegiatan</option>
+            Subkegiatan
+            <select required disabled={!activityId} value={subactivityId} onChange={(event) => setSubactivityId(event.target.value)} className="min-h-11 rounded-lg border border-border bg-background px-3 font-normal disabled:cursor-not-allowed disabled:bg-muted">
+              <option value="">Pilih subkegiatan</option>
               {subactivityOptions.map((subactivity) => <option key={subactivity.id} value={subactivity.id}>{subactivity.code} · {subactivity.name}</option>)}
             </select>
           </label>

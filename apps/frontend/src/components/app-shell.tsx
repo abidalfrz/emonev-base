@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Archive, Buildings, CalendarDots, CaretDown, ChartBar, ChartLineUp,
+  Archive, ArrowsLeftRight, Buildings, CalendarDots, CaretDown, ChartBar, ChartLineUp,
   ClockCounterClockwise, FileArrowUp, FileText, House, List, ListBullets,
   ListChecks, ShieldCheck, SlidersHorizontal, TreeStructure, UserList, X,
   type Icon,
@@ -36,8 +36,10 @@ const shellConfig: Record<Role, ShellConfig> = {
     navigation: [
       { label: "Dashboard", href: "/pimpinan", icon: House },
       { label: "Antrean Review", href: "/pimpinan/review", icon: ListChecks },
+      { label: "Checklist Monitoring", href: "/pimpinan/checklists", icon: ListChecks },
       { label: "Monitoring OPD", href: "/pimpinan/organizations", icon: ChartBar },
       { label: "Target & Anggaran", href: "/pimpinan/planning", icon: SlidersHorizontal },
+      { label: "Pergeseran Anggaran", href: "/pimpinan/budget-transfers", icon: ArrowsLeftRight },
       { label: "Laporan Resmi", href: "/reports", icon: FileText },
     ],
   },

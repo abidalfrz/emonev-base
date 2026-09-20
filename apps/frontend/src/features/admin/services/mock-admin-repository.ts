@@ -101,14 +101,12 @@ export class MockAdminRepository implements AdminRepository {
     const organization = this.state.organizations.find((item) => item.id === input.organizationId && item.label === "OPD" && item.status === "ACTIVE");
     const fiscalYear = this.state.fiscalYears.find((item) => item.id === input.fiscalYearId);
     const activity = this.state.masterRecords.find((item) => item.id === input.activityId && item.kind === "ACTIVITY" && item.organizationId === input.organizationId && item.status === "ACTIVE");
-    const subactivity = input.subactivityId
-      ? this.state.masterRecords.find((item) => item.id === input.subactivityId && item.kind === "SUBACTIVITY" && item.parentId === input.activityId && item.organizationId === input.organizationId && item.status === "ACTIVE")
-      : undefined;
+    const subactivity = this.state.masterRecords.find((item) => item.id === input.subactivityId && item.kind === "SUBACTIVITY" && item.parentId === input.activityId && item.organizationId === input.organizationId && item.status === "ACTIVE");
     const fundingSource = input.fundingSourceId
       ? this.state.masterRecords.find((item) => item.id === input.fundingSourceId && item.kind === "FUNDING_SOURCE" && item.status === "ACTIVE")
       : undefined;
     if (!organization || !fiscalYear || !activity) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Scope atau referensi pagu tidak ditemukan.");
-    if (input.subactivityId && !subactivity) throw new DomainPreviewError("VALIDATION_FAILED", "Subkegiatan tidak berada di bawah kegiatan yang dipilih.");
+    if (!subactivity) throw new DomainPreviewError("VALIDATION_FAILED", "Subkegiatan tidak berada di bawah kegiatan yang dipilih.");
     if (input.fundingSourceId && !fundingSource) throw new DomainPreviewError("VALIDATION_FAILED", "Sumber dana aktif tidak ditemukan.");
     if (input.effectiveAt < fiscalYear.startDate || input.effectiveAt > fiscalYear.endDate) throw new DomainPreviewError("VALIDATION_FAILED", "Tanggal berlaku harus berada dalam tahun anggaran yang dipilih.");
     const duplicate = this.state.budgets.some((budget) => budget.organizationId === input.organizationId
@@ -125,8 +123,8 @@ export class MockAdminRepository implements AdminRepository {
       fiscalYear: fiscalYear.year,
       activityId: activity.id,
       activity: activity.name,
-      subactivityId: subactivity?.id ?? null,
-      subactivity: subactivity?.name ?? null,
+      subactivityId: subactivity.id,
+      subactivity: subactivity.name,
       currency: input.currency,
       fundingSourceId: fundingSource?.id ?? null,
       fundingSource: fundingSource?.code ?? "Tanpa sumber dana",

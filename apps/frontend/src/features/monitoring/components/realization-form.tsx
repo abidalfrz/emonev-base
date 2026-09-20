@@ -2,13 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, FileText, FloppyDisk, PaperPlaneTilt, Trash, UploadSimple, WarningCircle, XCircle } from "@phosphor-icons/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { useRouter } from "next/navigation";
 
 import { getCompleteness, getCompletenessChecks, getEffectiveSeverity, isCauseRequired, isFollowUpRequired } from "../domain/policy";
 import type { EvidenceFile, MonitoringItem, RealizationDraftRequest } from "../domain/types";
-import { realizationSchema, type RealizationFormValues } from "../domain/realization-schema";
+import { createRealizationSchema, type RealizationFormValues } from "../domain/realization-schema";
 import { useMonitoring } from "./monitoring-provider";
 
 const fieldLabels: Record<keyof RealizationFormValues, string> = { periodicActual: "Realisasi periodik", cumulativeActual: "Realisasi kumulatif", budgetRealization: "Realisasi anggaran", narrative: "Narasi capaian", cause: "Penyebab deviasi", followUp: "Tindak lanjut" };
@@ -21,7 +21,7 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
   const [operationError, setOperationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { saveDraft, transition, addEvidence, removeEvidence } = useMonitoring();
-  const { register, getValues, handleSubmit, trigger, control, formState: { errors } } = useForm<RealizationFormValues>({ resolver: zodResolver(realizationSchema), defaultValues: { periodicActual: item.periodicActual, cumulativeActual: item.actual, budgetRealization: item.budgetRealization, narrative: item.narrative, cause: item.cause, followUp: item.followUp } });
+  const { register, getValues, handleSubmit, trigger, control, formState: { errors } } = useForm<RealizationFormValues>({ resolver: zodResolver(createRealizationSchema(item.budget)), defaultValues: { periodicActual: item.periodicActual, cumulativeActual: item.actual, budgetRealization: item.budgetRealization, narrative: item.narrative, cause: item.cause, followUp: item.followUp } });
   const current = useWatch({ control });
   const currentItem: MonitoringItem = { ...item, periodicActual: Number(current.periodicActual), actual: Number(current.cumulativeActual), budgetRealization: Number(current.budgetRealization), narrative: current.narrative ?? "", cause: current.cause ?? "", followUp: current.followUp ?? "" };
   const previewItem: MonitoringItem = { ...currentItem, severity: getEffectiveSeverity(currentItem) };
@@ -53,7 +53,7 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
     setBusy(true); setNotice(null); setOperationError(null);
     try {
       const saved = await saveDraft(item.id, payload(values));
-      await transition(saved.id, item.status === "REVISION_REQUESTED" ? "RESUBMIT" : "SUBMIT");
+      await transition(saved.submissionId, item.status === "REVISION_REQUESTED" ? "RESUBMIT" : "SUBMIT");
       router.push(`/monitoring/${item.id}`);
     } catch (reason) { setOperationError(reason instanceof Error ? reason.message : "Laporan gagal dikirim."); showErrorSummary(); }
     finally { setBusy(false); }
@@ -79,6 +79,7 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
     {item.revisionReason && <InlineNotice tone="danger" text={`Catatan Pimpinan: ${item.revisionReason}`} />}
     <section className="surface-card p-5 sm:p-6" aria-labelledby="capaian-heading"><div className="mb-5"><h2 id="capaian-heading" className="text-base font-semibold">Capaian indikator Kinerja</h2><p className="mt-1 text-sm text-muted-foreground">Nilai kumulatif harus sama dengan atau lebih besar dari nilai periodik.</p></div><div className="grid gap-5 md:grid-cols-2"><NumberField id="periodicActual" label="Realisasi periodik" suffix="%" register={register("periodicActual")} error={errors.periodicActual?.message} /><NumberField id="cumulativeActual" label="Realisasi kumulatif" suffix="%" register={register("cumulativeActual")} error={errors.cumulativeActual?.message} /></div><div className="mt-5 rounded-lg bg-slate-50 p-4 text-sm"><span className="text-muted-foreground">Target kumulatif</span><strong className="ml-2 tabular-nums">{item.target === null ? "N/A" : `${item.target}%`}</strong></div></section>
     <section className="surface-card p-5 sm:p-6" aria-labelledby="anggaran-heading"><h2 id="anggaran-heading" className="text-base font-semibold">Realisasi anggaran</h2><p className="mt-1 text-sm text-muted-foreground">Pagu aktif · Versi {item.budgetVersion}: <strong className="text-foreground">{formatRupiah(item.budget)}</strong></p><div className="mt-5"><NumberField id="budgetRealization" label="Realisasi anggaran kumulatif" prefix="Rp" register={register("budgetRealization")} error={errors.budgetRealization?.message} /></div></section>
+    <ProcurementPanel item={item} financialActual={Number(current.budgetRealization ?? 0)} />
     <section className="surface-card p-5 sm:p-6" aria-labelledby="narasi-heading"><h2 id="narasi-heading" className="text-base font-semibold">Narasi dan evaluasi</h2><p aria-live="polite" className="mt-1 text-sm text-muted-foreground">Severity saat ini: <strong className="text-foreground">{previewItem.severity === "ON_TRACK" ? "On Track" : previewItem.severity === "WARNING" ? "Warning" : "Critical"}</strong>. {previewItem.severity === "ON_TRACK" ? "Penyebab deviasi dan tindak lanjut bersifat opsional." : previewItem.severity === "WARNING" ? "Penyebab deviasi wajib; tindak lanjut bersifat opsional." : "Penyebab deviasi dan tindak lanjut wajib diisi."}</p><div className="mt-5 space-y-5"><TextAreaField id="narrative" label="Narasi capaian" required register={register("narrative")} error={errors.narrative?.message} placeholder="Jelaskan progres utama..." /><div className="grid gap-5 md:grid-cols-2"><TextAreaField id="cause" label="Penyebab deviasi" required={causeRequired} register={register("cause")} error={errors.cause?.message} placeholder="Jelaskan penyebab deviasi..." /><TextAreaField id="followUp" label="Tindak lanjut" required={followUpRequired} register={register("followUp")} error={errors.followUp?.message} placeholder="Jelaskan rencana tindak lanjut..." /></div></div></section>
 
     <section className="surface-card p-5 sm:p-6" aria-labelledby="evidence-heading"><h2 id="evidence-heading" className="text-base font-semibold">Bukti dukung</h2><p className="mt-1 text-sm text-muted-foreground">PDF, JPG, atau PNG; maksimal 10 MB.</p><label className="mt-4 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-center hover:border-primary hover:bg-primary-soft"><UploadSimple size={24} className="text-primary" /><span className="mt-2 text-sm font-semibold">Pilih file bukti dukung</span><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(event) => void upload(event.target.files)} /></label>{item.evidences.length > 0 && <ul className="mt-4 divide-y divide-border">{item.evidences.map((file) => <li key={file.id} className="flex items-center gap-3 py-3"><span className={`grid size-9 place-items-center rounded-lg ${file.status === "UPLOADED" ? "bg-emerald-50 text-success" : "bg-red-50 text-destructive"}`}>{file.status === "UPLOADED" ? <FileText size={18} /> : <XCircle size={18} />}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{file.name}</p><p className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(0)} KB · {file.status === "UPLOADED" ? "Berhasil" : file.error}</p></div><button type="button" onClick={() => void removeEvidence(item.id, file.id)} aria-label={`Hapus ${file.name}`} className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-destructive"><Trash size={18} /></button></li>)}</ul>}</section>
@@ -87,6 +88,52 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
 
     <div className="sticky bottom-3 z-20 flex flex-col-reverse gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-[0_8px_30px_rgb(15_23_42/0.12)] backdrop-blur sm:flex-row sm:justify-end"><button type="button" onClick={() => void save()} disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted disabled:opacity-60"><FloppyDisk size={18} /> Simpan draft</button><button type="submit" onClick={() => void trigger()} disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"><PaperPlaneTilt size={18} weight="bold" /> {busy ? "Memproses..." : item.status === "REVISION_REQUESTED" ? "Resubmit laporan" : "Submit laporan"}</button></div>
   </form>;
+}
+
+function ProcurementPanel({ item, financialActual }: { item: MonitoringItem; financialActual: number }) {
+  const { addPackage, addOffer } = useMonitoring();
+  const packages = item.packages ?? [];
+  const [packageId, setPackageId] = useState(packages[0]?.id ?? "");
+  const [message, setMessage] = useState<string | null>(null);
+  const selectedOffers = packages.flatMap((entry) => entry.offers.filter((offer) => offer.selected));
+  const hpsTotal = packages.reduce((total, entry) => total + entry.hps, 0);
+  const selectedOfferTotal = selectedOffers.reduce((total, entry) => total + entry.amount, 0);
+  const remaining = item.budget - financialActual;
+
+  async function createPackage(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault(); setMessage(null);
+    if (!event.currentTarget.form) return;
+    const data = new FormData(event.currentTarget.form);
+    try {
+      const next = await addPackage(item.id, { code: String(data.get("packageCode")), name: String(data.get("packageName")), hps: Number(data.get("hps")) });
+      setPackageId(next.packages?.at(-1)?.id ?? "");
+    } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Paket gagal disimpan."); }
+  }
+
+  async function createOffer(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault(); setMessage(null);
+    if (!event.currentTarget.form) return;
+    const data = new FormData(event.currentTarget.form);
+    if (!packageId) { setMessage("Pilih paket pekerjaan terlebih dahulu."); return; }
+    try {
+      await addOffer(item.id, packageId, { code: String(data.get("offerCode")), vendor: String(data.get("vendor")), amount: Number(data.get("amount")), selected: data.get("selected") === "on" });
+    } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Penawaran gagal disimpan."); }
+  }
+
+  return <section className="surface-card p-5 sm:p-6" aria-labelledby="procurement-heading">
+    <div><h2 id="procurement-heading" className="text-base font-semibold">HPS dan penawaran</h2><p className="mt-1 text-sm text-muted-foreground">HPS dan penawaran adalah data pembanding. Financial Actual hanya berasal dari realisasi pembayaran.</p></div>
+    <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {[['Pagu', item.budget], ['Total HPS', hpsTotal], ['Penawaran terpilih', selectedOfferTotal], ['Realisasi', financialActual], ['Sisa Pagu', remaining]].map(([label, value]) => <div key={String(label)} className="rounded-lg border border-border p-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums">{formatRupiah(Number(value))}</dd></div>)}
+    </dl>
+    <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3"><p className="rounded-lg bg-slate-50 p-3">Pagu − HPS: <strong>{formatRupiah(item.budget - hpsTotal)}</strong></p><p className="rounded-lg bg-slate-50 p-3">HPS − Penawaran: <strong>{formatRupiah(hpsTotal - selectedOfferTotal)}</strong></p><p className="rounded-lg bg-slate-50 p-3">Pagu − Realisasi: <strong>{formatRupiah(remaining)}</strong></p></div>
+    {message && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{message}</div>}
+    {packages.some((entry) => entry.offers.some((offer) => offer.amount > entry.hps)) && <div role="status" className="mt-4 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><WarningCircle size={20} className="shrink-0" />Ada penawaran di atas HPS. Periksa alasan dan lakukan koreksi sebelum submit.</div>}
+    <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <fieldset className="space-y-3 rounded-xl border border-border p-4"><h3 className="font-semibold">Tambah paket dan HPS</h3><input name="packageCode" required placeholder="Kode paket" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><input name="packageName" required placeholder="Nama pekerjaan" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><input name="hps" required min="0" max={remaining} type="number" placeholder="Nilai HPS" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><button type="button" onClick={createPackage} className="min-h-11 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft">Simpan HPS</button></fieldset>
+      <fieldset className="space-y-3 rounded-xl border border-border p-4"><h3 className="font-semibold">Tambah penawaran</h3><select required value={packageId} onChange={(event) => setPackageId(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"><option value="">Pilih paket</option>{packages.map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</select><input name="offerCode" required placeholder="Kode penawaran" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><input name="vendor" required placeholder="Nama penyedia" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><input name="amount" required min="0" type="number" placeholder="Nilai penawaran" className="min-h-11 w-full rounded-lg border border-border px-3 text-sm" /><label className="flex min-h-11 items-center gap-2 text-sm"><input name="selected" type="checkbox" className="size-5" />Tandai sebagai penawaran terpilih</label><button type="button" onClick={createOffer} className="min-h-11 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft">Simpan penawaran</button></fieldset>
+    </div>
+    {packages.length > 0 && <div className="mt-5 space-y-3">{packages.map((entry) => <article key={entry.id} className="rounded-xl border border-border p-4"><div className="flex flex-wrap justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{entry.code}</p><h3 className="font-semibold">{entry.name}</h3></div><p className="text-sm">HPS <strong>{formatRupiah(entry.hps)}</strong></p></div><ul className="mt-3 divide-y divide-border">{entry.offers.map((offer) => <li key={offer.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{offer.vendor} · {offer.code}{offer.selected ? " · Terpilih" : ""}</span><span className={offer.amount > entry.hps ? "font-semibold text-amber-700" : "font-semibold"}>{formatRupiah(offer.amount)}</span></li>)}</ul></article>)}</div>}
+  </section>;
 }
 
 function InlineNotice({ tone, text }: { tone: "success" | "danger"; text: string }) { return <div className={`mb-3 flex gap-3 rounded-xl border p-4 ${tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>{tone === "success" ? <CheckCircle size={21} /> : <WarningCircle size={21} />}<p className="text-sm font-medium">{text}</p></div>; }

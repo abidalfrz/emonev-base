@@ -8,6 +8,7 @@ import { useAdmin } from "@/features/admin/components/admin-provider";
 import type { ImportResourceType } from "@/features/admin/domain/types";
 
 const resources: [ImportResourceType, string][] = [
+  ["FULL_WORKBOOK", "Workbook E-Monev lengkap"],
   ["ORGANIZATIONS", "Organisasi"],
   ["PROGRAMS", "Program"],
   ["ACTIVITIES", "Kegiatan"],
@@ -19,7 +20,7 @@ const resources: [ImportResourceType, string][] = [
 
 export default function Page() {
   const { state, uploadImport, confirmImport } = useAdmin();
-  const [type, setType] = useState<ImportResourceType>("PROGRAMS");
+  const [type, setType] = useState<ImportResourceType>("FULL_WORKBOOK");
   const [file, setFile] = useState("");
   const [clean, setClean] = useState(false);
 
@@ -36,6 +37,7 @@ export default function Page() {
     >
       {state && (
         <div className="space-y-6">
+          <section className="surface-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="template-heading"><div><h2 id="template-heading" className="font-bold">Template Excel E-Monev</h2><p className="mt-1 text-sm text-muted-foreground">Unduh workbook lengkap, isi seluruh sheet sesuai petunjuk, lalu unggah untuk validasi dan preview.</p></div><a href="/api/v1/admin/import-templates/full" download className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft"><FileXls size={19} aria-hidden="true" />Unduh template Excel</a></section>
           <form onSubmit={upload} className="surface-card p-5">
             <ol aria-label="Tahap impor" className="mb-6 grid gap-3 text-sm sm:grid-cols-3">
               <li className="rounded-lg border border-primary bg-primary-soft p-3 font-semibold text-primary">1. Pilih file</li>

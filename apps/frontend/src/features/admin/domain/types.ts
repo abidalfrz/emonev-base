@@ -5,7 +5,7 @@ export type ActiveStatus = "ACTIVE" | "INACTIVE";
 export type PeriodCycle = "MONTHLY" | "QUARTERLY" | "SEMESTER";
 export type MasterKind = "PROGRAM" | "ACTIVITY" | "SUBACTIVITY" | "INDICATOR" | "UNIT" | "FUNDING_SOURCE";
 export type OrganizationScopedMasterKind = Exclude<MasterKind, "UNIT" | "FUNDING_SOURCE">;
-export type ImportResourceType = "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES";
+export type ImportResourceType = "FULL_WORKBOOK" | "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES";
 
 export interface InstitutionConfig { applicationName: string; agencyName: string; shortName: string; address: string; email: string; phone: string; website: string; helpdesk: string; reportHeader: string; reportFooter: string; version: number; }
 export interface AdminOrganization { id: string; code: string; name: string; label: string; parentId: string | null; status: ActiveStatus; userCount: number; }
@@ -18,7 +18,7 @@ export interface MasterRecordInput { kind: MasterKind; code: string; name: strin
 export interface AdminTarget { id: string; organizationId: string; organization: string; activityId: string; activity: string; indicatorId: string; indicator: string; fiscalYearId: string; horizon: "ANNUAL" | "PERIOD"; periodId: string | null; period: string | null; dimension: "PERFORMANCE" | "FINANCIAL"; valueType: "PERIODIC" | "CUMULATIVE" | null; value: number; version: number; }
 export interface TargetCreateInput { organizationId: string; activityId: string; indicatorId: string; fiscalYearId: string; horizon: "ANNUAL" | "PERIOD"; periodId: string | null; dimension: "PERFORMANCE" | "FINANCIAL"; valueType: "PERIODIC" | "CUMULATIVE" | null; value: number; }
 export interface BudgetVersion { versionNumber: number; amount: number; effectiveAt: string; reason: string; createdBy: string; createdAt: string; }
-export interface BudgetCreateInput { organizationId: string; fiscalYearId: string; activityId: string; subactivityId: string | null; amount: number; currency: "IDR"; fundingSourceId: string | null; effectiveAt: string; reason: string; }
+export interface BudgetCreateInput { organizationId: string; fiscalYearId: string; activityId: string; subactivityId: string; amount: number; currency: "IDR"; fundingSourceId: string | null; effectiveAt: string; reason: string; }
 export interface AdminBudget { id: string; organizationId: string; organization: string; fiscalYearId: string; fiscalYear: number; activityId: string; activity: string; subactivityId: string | null; subactivity: string | null; currency: "IDR"; fundingSourceId: string | null; fundingSource: string; versions: BudgetVersion[]; }
 export interface SeverityThreshold { id: string; organization: string; dimension: "PERFORMANCE" | "FINANCIAL"; warningGap: number; criticalGap: number; effectiveFrom: string; version: number; updatedAt: string; }
 export interface ImportRowError { rowNumber: number; field: string; problem: string; expectedCorrection: string; }

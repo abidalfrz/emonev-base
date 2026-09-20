@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const realizationSchema = z
+const baseRealizationSchema = z
   .object({
     periodicActual: z.coerce.number({ invalid_type_error: "Realisasi periodik wajib diisi" }).min(0, "Nilai tidak boleh negatif"),
     cumulativeActual: z.coerce.number({ invalid_type_error: "Realisasi kumulatif wajib diisi" }).min(0, "Nilai tidak boleh negatif"),
@@ -13,5 +13,13 @@ export const realizationSchema = z
     path: ["cumulativeActual"],
     message: "Realisasi kumulatif harus sama dengan atau lebih besar dari realisasi periodik",
   });
+
+export const createRealizationSchema = (availableBudget: number) => baseRealizationSchema.superRefine((data, context) => {
+  if (data.budgetRealization > availableBudget) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["budgetRealization"], message: "Realisasi tidak boleh melebihi Pagu yang tersedia" });
+  }
+});
+
+export const realizationSchema = createRealizationSchema(Number.MAX_SAFE_INTEGER);
 
 export type RealizationFormValues = z.infer<typeof realizationSchema>;

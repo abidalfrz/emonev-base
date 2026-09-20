@@ -1,6 +1,6 @@
 import { monitoringFixtures } from "../data/mock-monitoring";
 import { applyDraft, applySatkerTransition, assertSatkerMutation, DomainPreviewError, getEffectiveSeverity } from "../domain/policy";
-import type { EvidenceFile, MonitoringFilters, MonitoringItem, RealizationDraftRequest } from "../domain/types";
+import type { EvidenceFile, MonitoringFilters, MonitoringItem, ProcurementOfferInput, ProcurementPackageInput, RealizationDraftRequest } from "../domain/types";
 import type { MonitoringRepository } from "./monitoring-repository";
 
 const storageKey = "e-monev:monitoring:v5";
@@ -58,6 +58,28 @@ export class MockMonitoringRepository implements MonitoringRepository {
     if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan.");
     assertSatkerMutation(item, "SAVE_DRAFT");
     return this.replace({ ...item, evidences: item.evidences.filter((file) => file.id !== evidenceId), version: item.version + 1, updatedAt: new Date().toISOString() });
+  }
+
+  async addPackage(id: string, input: ProcurementPackageInput) {
+    const item = this.find(id);
+    if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan.");
+    assertSatkerMutation(item, "SAVE_DRAFT");
+    const remaining = item.budget - item.budgetRealization;
+    if (input.hps > remaining) throw new DomainPreviewError("VALIDATION_FAILED", "HPS tidak boleh melebihi sisa Pagu.");
+    const procurementPackage = { id: crypto.randomUUID(), monitoringItemId: item.id, ...input, offers: [], version: 1 };
+    return this.replace({ ...item, packages: [...(item.packages ?? []), procurementPackage], version: item.version + 1, updatedAt: new Date().toISOString() });
+  }
+
+  async addOffer(id: string, packageId: string, input: ProcurementOfferInput) {
+    const item = this.find(id);
+    if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan.");
+    assertSatkerMutation(item, "SAVE_DRAFT");
+    const packages = item.packages ?? [];
+    const target = packages.find((entry) => entry.id === packageId);
+    if (!target) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Paket pekerjaan tidak ditemukan.");
+    const offer = { id: crypto.randomUUID(), ...input, warning: input.amount > target.hps ? "Penawaran melebihi HPS" : undefined };
+    const nextPackages = packages.map((entry) => entry.id !== packageId ? entry : { ...entry, version: entry.version + 1, offers: [...entry.offers.map((row) => input.selected ? { ...row, selected: false } : row), offer] });
+    return this.replace({ ...item, packages: nextPackages, version: item.version + 1, updatedAt: new Date().toISOString() });
   }
 
   async reset() { this.items = cloneFixtures(); this.persist(); return structuredClone(this.items); }
