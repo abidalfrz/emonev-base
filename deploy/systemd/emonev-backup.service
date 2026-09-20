@@ -1,0 +1,6 @@
+[Unit]
+Description=Backup SQLite E-Monev
+
+[Service]
+Type=oneshot
+ExecStart=/opt/emonev/source/scripts/backup-sqlite.sh

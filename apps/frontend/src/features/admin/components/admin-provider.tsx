@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { createAdminRepository } from "../services/create-admin-repository";
 import type { AdminState, ImportResourceType, InstitutionConfig, MasterRecordInput, UserAccessUpdateInput } from "../domain/types";
 
-interface AdminContextValue { state: AdminState | null; loading: boolean; error: string | null; saveInstitution(input: InstitutionConfig): Promise<void>; toggleOrganization(id: string): Promise<void>; updateUser(id: string, input: UserAccessUpdateInput): Promise<void>; transitionPeriod(id: string, action: "OPEN" | "CLOSE" | "REOPEN", reason?: string): Promise<void>; addMasterRecord(input: MasterRecordInput): Promise<void>; uploadImport(resourceType: ImportResourceType, fileName: string, clean?: boolean): Promise<void>; confirmImport(id: string, previewVersion: string): Promise<void>; reset(): Promise<void>; }
+interface AdminContextValue { state: AdminState | null; loading: boolean; error: string | null; saveInstitution(input: InstitutionConfig): Promise<void>; toggleOrganization(id: string): Promise<void>; updateUser(id: string, input: UserAccessUpdateInput): Promise<void>; transitionPeriod(id: string, action: "OPEN" | "CLOSE" | "REOPEN", reason?: string): Promise<void>; addMasterRecord(input: MasterRecordInput): Promise<void>; uploadImport(resourceType: ImportResourceType, fileName: File | string, clean?: boolean): Promise<void>; confirmImport(id: string, previewVersion: string): Promise<void>; reset(): Promise<void>; }
 const AdminContext = createContext<AdminContextValue | null>(null);
 
 export function AdminProvider({ children }: { children: ReactNode }) {

@@ -21,13 +21,14 @@ const resources: [ImportResourceType, string][] = [
 export default function Page() {
   const { state, uploadImport, confirmImport } = useAdmin();
   const [type, setType] = useState<ImportResourceType>("FULL_WORKBOOK");
-  const [file, setFile] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [clean, setClean] = useState(false);
 
   async function upload(event: FormEvent) {
     event.preventDefault();
+    if (!file) return;
     await uploadImport(type, file, clean);
-    setFile("");
+    setFile(null);
   }
 
   return (
@@ -53,7 +54,7 @@ export default function Page() {
               </label>
               <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
                 File CSV/XLSX
-                <input required type="file" accept=".csv,.xlsx" onChange={(event) => setFile(event.target.files?.[0]?.name ?? "")} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
+                <input required type="file" accept=".csv,.xlsx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
               </label>
             </div>
             <label className="mt-4 flex min-h-11 items-start gap-3 rounded-lg bg-muted p-3 text-sm">

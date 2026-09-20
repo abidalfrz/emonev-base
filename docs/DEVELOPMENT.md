@@ -285,39 +285,17 @@ Rules:
 
 ## 9. Database Migration
 
-Migration berada di:
+Runtime lokal dan single-VM menggunakan SQLite pada `DATABASE_PATH`. Migration dijalankan dengan:
 
-```text
-apps/backend/migrations/
-```
-
-Target command:
-
-```powershell
+```bash
+cd apps/backend
 go run ./cmd/migrate up
 go run ./cmd/migrate status
 ```
 
-Rules:
+Schema SQLite aktif berada di `apps/backend/migrations/`. Migration production forward-only dan wajib diuji pada database kosong serta upgrade versi sebelumnya. SQLite memakai foreign key, WAL, dan busy timeout.
 
-- Migration production bersifat forward-only.
-- Migration diuji pada database kosong dan upgrade dari versi sebelumnya.
-- Perubahan schema disertai pembaruan Database Design/OpenAPI jika relevan.
-- Jangan mengubah migration yang sudah diterapkan shared environment.
-- Buat migration baru untuk koreksi.
-
-### Local Reset
-
-Project SEBAIKNYA menyediakan command reset yang:
-
-- Hanya berjalan saat `APP_ENV=local` atau `test`.
-- Menolak host database non-local.
-- Memerlukan confirmation eksplisit.
-- Menjalankan migration dan seed ulang.
-
-Jangan menggunakan command destructive manual pada database yang targetnya belum diverifikasi.
-
----
+Reset manual tidak disediakan untuk production; gunakan file database baru hanya pada environment local/test.
 
 ## 10. Seed Data
 

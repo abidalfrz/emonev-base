@@ -1,0 +1,24 @@
+[Unit]
+Description=E-Monev Backend API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=emonev
+Group=emonev
+UMask=0027
+WorkingDirectory=/opt/emonev/source/apps/backend
+EnvironmentFile=/etc/emonev/backend.env
+ExecStartPre=/opt/emonev/bin/emonev-migrate up
+ExecStart=/opt/emonev/bin/emonev-api
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/emonev
+
+[Install]
+WantedBy=multi-user.target

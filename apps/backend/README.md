@@ -1,23 +1,29 @@
 # E-Monev Backend
 
-Backend modular E-Monev. Implementasi awal menggunakan penyimpanan in-memory agar
-kontrak HTTP dan workflow dapat dijalankan tanpa dependency eksternal. Migration
-PostgreSQL di `migrations/` menjadi sumber schema untuk adapter persistence tahap
-berikutnya.
+Backend Go E-Monev menggunakan SQLite persisten. Runtime menyimpan state domain, session, version history, dan audit pada file yang ditentukan `DATABASE_PATH`.
+
+## Development
 
 ```bash
+cp .env.example .env
+set -a; source .env; set +a
+go run ./cmd/migrate up
 go run ./cmd/api
-go test ./...
 ```
 
-API tersedia di `http://localhost:8080/api/v1` dan health check di
-`/health/live` serta `/health/ready`.
+API tersedia di `http://127.0.0.1:8080/api/v1`; health check di `/health/live` dan `/health/ready`.
 
-Login development:
+Akun development memakai password dari `DEMO_PASSWORD` saat database pertama kali dibuat:
 
-| Role | Identifier | Password |
-|---|---|---|
-| Admin | `admin@emonev.local` | `Demo123!` |
-| Pimpinan | `pimpinan@emonev.local` | `Demo123!` |
-| Satker | `satker@emonev.local` | `Demo123!` |
+- `admin@emonev.local`
+- `pimpinan@emonev.local`
+- `satker@emonev.local`
 
+## Verification
+
+```bash
+go test ./...
+go run ./cmd/migrate status
+```
+
+Panduan VM lengkap tersedia di `../../docs/DEPLOY_ORACLE_LINUX.md`.

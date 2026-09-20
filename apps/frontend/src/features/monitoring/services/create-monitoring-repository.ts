@@ -5,6 +5,6 @@ import type { MonitoringRepository } from "./monitoring-repository";
 
 export function createMonitoringRepository(): MonitoringRepository {
   return getApiMode() === "http"
-    ? new HttpMonitoringRepository(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080")
+    ? new HttpMonitoringRepository(process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1")
     : new MockMonitoringRepository();
 }

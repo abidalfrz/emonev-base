@@ -1,5 +1,9 @@
 # E-Monev Frontend
 
+## Deployment Oracle Linux
+
+Panduan clone-to-deploy dengan SQLite, systemd, Nginx, dan HTTPS tersedia di [`docs/DEPLOY_ORACLE_LINUX.md`](docs/DEPLOY_ORACLE_LINUX.md).
+
 Frontend-first preview untuk baseline E-Monev pemerintah daerah.
 
 ## Commands 

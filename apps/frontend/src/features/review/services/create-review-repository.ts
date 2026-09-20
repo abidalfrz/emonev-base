@@ -6,6 +6,6 @@ import type { ReviewRepository } from "./review-repository";
 
 export function createReviewRepository(): ReviewRepository {
   return getApiMode() === "http"
-    ? new HttpReviewRepository(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080")
+    ? new HttpReviewRepository(process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1")
     : new MockReviewRepository();
 }

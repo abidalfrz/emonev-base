@@ -14,7 +14,16 @@ func main() {
 	if addr == ":" {
 		addr = "127.0.0.1:8080"
 	}
-	server := httpapi.New(store.NewMemory())
-	log.Printf("E-Monev API listening on http://%s", addr)
+	databasePath := os.Getenv("DATABASE_PATH")
+	if databasePath == "" {
+		databasePath = "./data/emonev.db"
+	}
+	storage, err := store.OpenSQLite(databasePath)
+	if err != nil {
+		log.Fatalf("open SQLite: %v", err)
+	}
+	defer storage.Close()
+	server := httpapi.New(storage)
+	log.Printf("E-Monev API listening on http://%s using SQLite %s", addr, databasePath)
 	log.Fatal(http.ListenAndServe(addr, server))
 }

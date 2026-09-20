@@ -12,7 +12,7 @@ export interface AdminRepository {
   updateTarget(id: string, expectedVersion: number, value: number, reason: string): Promise<AdminState>;
   reviseBudget(id: string, expectedVersion: number, amount: number, reason: string): Promise<AdminState>;
   saveThreshold(id: string, expectedVersion: number, warningGap: number, criticalGap: number, effectiveFrom: string, reason: string): Promise<AdminState>;
-  uploadImport(resourceType: ImportResourceType, fileName: string, clean?: boolean): Promise<AdminState>;
+  uploadImport(resourceType: ImportResourceType, fileName: File | string, clean?: boolean): Promise<AdminState>;
   confirmImport(id: string, previewVersion: string): Promise<AdminState>;
   reset(): Promise<AdminState>;
 }

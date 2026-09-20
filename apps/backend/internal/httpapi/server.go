@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/emonev/emonev-base/apps/backend/internal/domain"
@@ -24,9 +23,7 @@ import (
 )
 
 type Server struct {
-	store    *store.Memory
-	sessions map[string]domain.Role
-	mu       sync.RWMutex
+	store *store.Memory
 }
 
 type envelope struct {
@@ -42,7 +39,7 @@ type apiError struct {
 }
 
 func New(memory *store.Memory) http.Handler {
-	s := &Server{store: memory, sessions: map[string]domain.Role{}}
+	s := &Server{store: memory}
 	return s.middleware(http.HandlerFunc(s.route))
 }
 
@@ -50,7 +47,14 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("X-Request-ID", store.ID("request"))
-		w.Header().Set("Access-Control-Allow-Origin", "http://localhost:3000")
+		origin := os.Getenv("FRONTEND_ORIGIN")
+		if origin == "" {
+			origin = "http://localhost:3000"
+		}
+		if r.Header.Get("Origin") == origin {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+		}
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Idempotency-Key")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
@@ -67,7 +71,15 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	if path == "" {
 		path = "/"
 	}
-	if path == "/health/live" || path == "/health/ready" {
+	if path == "/health/live" {
+		s.ok(w, map[string]string{"status": "ok"})
+		return
+	}
+	if path == "/health/ready" {
+		if err := s.store.Health(); err != nil {
+			s.fail(w, http.StatusServiceUnavailable, "STORE_NOT_READY", err.Error(), nil)
+			return
+		}
 		s.ok(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -143,43 +155,55 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		Identifier string `json:"identifier"`
 		Password   string `json:"password"`
 	}
-	if json.NewDecoder(r.Body).Decode(&input) != nil || input.Password != "Demo123!" {
+	if json.NewDecoder(r.Body).Decode(&input) != nil {
 		s.fail(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Identifier atau password tidak valid.", nil)
 		return
 	}
-	roles := map[string]domain.Role{"admin@emonev.local": domain.RoleAdmin, "pimpinan@emonev.local": domain.RolePimpinan, "satker@emonev.local": domain.RoleSatker}
-	role, ok := roles[strings.ToLower(strings.TrimSpace(input.Identifier))]
+	user, ok := s.store.Authenticate(input.Identifier, input.Password)
 	if !ok {
 		s.fail(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Identifier atau password tidak valid.", nil)
 		return
 	}
 	token := randomToken()
-	s.mu.Lock()
-	s.sessions[token] = role
-	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: "emonev_session", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 28800})
+	ttl := 8 * time.Hour
+	if raw := os.Getenv("SESSION_TTL"); raw != "" {
+		if parsed, err := time.ParseDuration(raw); err == nil {
+			ttl = parsed
+		}
+	}
+	s.store.CreateSession(token, user, ttl)
+	secure := strings.EqualFold(os.Getenv("SESSION_COOKIE_SECURE"), "true")
+	cookieName := os.Getenv("SESSION_COOKIE_NAME")
+	if cookieName == "" {
+		cookieName = "emonev_session"
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(ttl.Seconds())})
 	w.Header().Set("X-CSRF-Token", token)
-	s.ok(w, map[string]any{"id": "user-" + strings.ToLower(string(role)), "role": role})
+	s.ok(w, map[string]any{"id": user.ID, "role": user.Role, "name": user.Name})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, e := r.Cookie("emonev_session"); e == nil {
-		s.mu.Lock()
-		delete(s.sessions, c.Value)
-		s.mu.Unlock()
+	cookieName := os.Getenv("SESSION_COOKIE_NAME")
+	if cookieName == "" {
+		cookieName = "emonev_session"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "emonev_session", Value: "", Path: "/", MaxAge: -1})
+	if c, e := r.Cookie(cookieName); e == nil {
+		s.store.DeleteSession(c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
 	s.ok(w, map[string]bool{"loggedOut": true})
 }
 func (s *Server) identity(r *http.Request) (domain.Role, string, bool) {
-	c, e := r.Cookie("emonev_session")
+	cookieName := os.Getenv("SESSION_COOKIE_NAME")
+	if cookieName == "" {
+		cookieName = "emonev_session"
+	}
+	c, e := r.Cookie(cookieName)
 	if e != nil {
 		return "", "", false
 	}
-	s.mu.RLock()
-	role, ok := s.sessions[c.Value]
-	s.mu.RUnlock()
-	return role, "user-" + strings.ToLower(string(role)), ok
+	session, ok := s.store.ResolveSession(c.Value)
+	return session.Role, session.UserID, ok
 }
 
 func (s *Server) template(w http.ResponseWriter, role domain.Role) {
