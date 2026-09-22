@@ -121,7 +121,7 @@ impor master data, serta audit. Target, budget version, dan threshold hanya
 read-only bila ditampilkan untuk audit; Admin tidak memperoleh aksi mutation.
 
 Pada halaman Master Data, OPD dipilih lebih dahulu sebelum Program, Kegiatan,
-Subkegiatan, dan Indikator ditampilkan. Scope OPD aktif harus terlihat, perubahan
+Subkegiatan, Tolok Ukur, dan Indikator ditampilkan. Scope OPD aktif harus terlihat, perubahan
 OPD harus mereset pilihan induk, dan form hanya menawarkan induk dari OPD yang
 sama. Satuan dan Sumber Dana diberi label sebagai referensi global dan tidak
 memerlukan pilihan OPD.

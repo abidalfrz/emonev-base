@@ -118,7 +118,13 @@ func validateMasterSheet(sheet string, input []workbookRow, organizations map[st
 			}
 			requiredFields(source.values, addError, "program_code", "program_name", "activity_code", "activity_name", "subactivity_code", "subactivity_name")
 			if row.Valid {
+				if current := masterByKey(masters, "PROGRAM", orgID, "", source.values["program_code"]); current != nil && current.Name != source.values["program_name"] {
+					addError("program_name", "Nama Program bertentangan dengan master yang ada", "Gunakan nama pada template terbaru atau ubah melalui menu Master Data")
+				}
 				program := previewParent(masters, "PROGRAM", orgID, "", source.values["program_code"], source.values["program_name"])
+				if current := masterByKey(masters, "ACTIVITY", orgID, program.ID, source.values["activity_code"]); current != nil && current.Name != source.values["activity_name"] {
+					addError("activity_name", "Nama Kegiatan bertentangan dengan master yang ada", "Gunakan nama pada template terbaru atau ubah melalui menu Master Data")
+				}
 				activity := previewParent(masters, "ACTIVITY", orgID, program.ID, source.values["activity_code"], source.values["activity_name"])
 				kind, parentID, code, name = "SUBACTIVITY", activity.ID, source.values["subactivity_code"], source.values["subactivity_name"]
 			}
@@ -283,6 +289,18 @@ func commitMasterRows(rows []domain.ImportRow, organizations map[string]domain.O
 			record = domain.MasterRecord{Kind: "INDICATOR", OrganizationID: parent.OrganizationID, ParentID: parent.ID, Code: v["indicator_code"], Name: v["indicator_name"], Dimension: v["dimension"], Unit: v["unit_code"], Aggregation: v["aggregation_method"], Direction: v["performance_direction"], TargetRangeMin: v["target_range_min"], TargetRangeMax: v["target_range_max"], Status: status}
 		}
 		current := masterByKey(masters, record.Kind, record.OrganizationID, record.ParentID, record.Code)
+		if row.Action == "CREATE" && current != nil {
+			return 0, 0, 0, fmt.Errorf("%s %s dibuat setelah preview; validasi ulang workbook", record.Kind, record.Code)
+		}
+		if row.Action == "UPDATE" || row.Action == "UNCHANGED" {
+			if current == nil || current.ID != v["_record_id"] {
+				return 0, 0, 0, fmt.Errorf("%s %s berubah setelah preview; validasi ulang workbook", record.Kind, record.Code)
+			}
+			version, versionErr := strconv.Atoi(v["_row_version"])
+			if versionErr != nil || current.RowVersion != version {
+				return 0, 0, 0, fmt.Errorf("versi %s %s berubah setelah preview; validasi ulang workbook", record.Kind, record.Code)
+			}
+		}
 		if current == nil {
 			record.ID, record.RowVersion = store.ID(strings.ToLower(record.Kind)), 1
 			masters[record.ID] = record

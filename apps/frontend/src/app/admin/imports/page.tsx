@@ -69,7 +69,7 @@ export default function Page() {
               <article key={job.id} className="surface-card min-w-0 overflow-hidden">
                 <div className="flex flex-col justify-between gap-3 border-b border-border p-5 sm:flex-row sm:items-start">
                   <div className="flex min-w-0 gap-3"><FileXls size={28} className="shrink-0 text-primary" aria-hidden="true" /><div className="min-w-0"><h2 className="break-words font-bold">{job.fileName}</h2><p className="text-xs text-muted-foreground">{job.resourceType}</p></div></div>
-                  <span className={job.status === "COMPLETED" ? "status-badge status-verified" : "status-badge status-submitted"}>{job.status === "COMPLETED" ? "Selesai" : "Siap dikonfirmasi"}</span>
+                  <span className={job.status === "COMPLETED" || job.status === "AWAITING_APPROVAL" ? "status-badge status-verified" : job.status === "FAILED" ? "status-badge status-revision-requested" : "status-badge status-submitted"}>{job.status === "COMPLETED" ? "Selesai" : job.status === "AWAITING_APPROVAL" ? "Master data tersimpan" : job.status === "FAILED" ? "Validasi gagal" : "Siap dikonfirmasi"}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
                   <div className="bg-card p-4"><small className="text-muted-foreground">Total</small><b className="block text-xl">{job.totalRows}</b></div>
@@ -77,6 +77,20 @@ export default function Page() {
                   <div className="bg-card p-4"><small className="text-muted-foreground">Error</small><b className="block text-xl text-destructive">{job.errorRows}</b></div>
                   <div className="bg-card p-4"><small className="text-muted-foreground">Duplikat</small><b className="block text-xl text-warning">{job.duplicateRows}</b></div>
                 </div>
+                {job.sections && job.sections.length > 0 && (
+                  <div className="border-t border-border p-5">
+                    <h3 className="font-bold">Preview per sheet</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">Create menambah record baru, update menaikkan versi record, dan unchanged tidak menulis ulang data.</p>
+                    <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      {job.sections.map((section) => (
+                        <article key={section.name} className="rounded-lg border border-border p-3 text-sm">
+                          <div className="flex items-start justify-between gap-3"><b>{section.name}</b><span className={`status-badge ${section.errorRows > 0 ? "status-revision-requested" : "status-verified"}`}>{section.errorRows > 0 ? `${section.errorRows} error` : "Valid"}</span></div>
+                          <dl className="mt-3 grid grid-cols-3 gap-2 text-center"><div><dt className="text-xs text-muted-foreground">Create</dt><dd className="font-semibold tabular-nums">{section.createdRows ?? 0}</dd></div><div><dt className="text-xs text-muted-foreground">Update</dt><dd className="font-semibold tabular-nums">{section.updatedRows ?? 0}</dd></div><div><dt className="text-xs text-muted-foreground">Tetap</dt><dd className="font-semibold tabular-nums">{section.unchangedRows ?? 0}</dd></div></dl>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {job.errorRows > 0 && (
                   <div className="border-t border-border">
                     <h3 className="flex items-center gap-2 px-5 pt-5 font-bold"><WarningCircle size={19} className="text-destructive" aria-hidden="true" />Daftar error</h3>

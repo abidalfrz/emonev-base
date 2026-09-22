@@ -190,13 +190,14 @@ Admin mengelola:
 - Program.
 - Activity/Kegiatan.
 - Subactivity/Subkegiatan.
+- Tolok Ukur.
 - Indicator.
 - Unit of Measure.
 - Funding Source.
 
 Satker menggunakan master data yang sudah ditetapkan untuk pelaporan dan tidak mengubah nomenklatur resmi.
 
-Untuk Program, Activity, Subactivity, dan Indicator, Admin WAJIB memilih OPD
+Untuk Program, Activity, Subactivity, Tolok Ukur, dan Indicator, Admin WAJIB memilih OPD
 terlebih dahulu. Data dan pilihan induk hanya boleh berasal dari OPD aktif yang
 sama. Unit of Measure dan Funding Source tetap merupakan referensi global.
 

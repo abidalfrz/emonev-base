@@ -550,6 +550,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/master-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mendapatkan organization dan seluruh master planning, termasuk Tolok Ukur. */
+        get: operations["getAdminMasterData"];
+        put?: never;
+        /** Membuat satu master data sesuai hierarki Program hingga Indikator. */
+        post: operations["createAdminMasterData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/programs": {
         parameters: {
             query?: never;
@@ -1561,6 +1579,187 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/import-templates/full": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mengunduh workbook terpadu Excel-first berisi seluruh data aktif. */
+        get: operations["downloadFullImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{importId}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Melihat status validasi dan approval setiap bagian workbook. */
+        get: operations["listImportSections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/imports/{importId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Menyetujui Target, Pagu, dan Checklist hasil staging workbook. */
+        post: operations["approvePlanningImportSections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/satker/imports/{importId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Menerima data operasional hasil import sebagai Draft. */
+        post: operations["acceptOperationalImportSections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/planning/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mendapatkan hierarki dan rollup Pagu/Realisasi dari Subkegiatan. */
+        get: operations["getPlanningTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMonitoringChecklists"];
+        put?: never;
+        post: operations["createMonitoringChecklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/checklists/{checklistId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishMonitoringChecklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monitoring-items/{monitoringItemId}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProcurementPackages"];
+        put?: never;
+        post: operations["createProcurementPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monitoring-items/{monitoringItemId}/packages/{packageId}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/budget-transfers/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewBudgetTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pimpinan/budget-transfers/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmBudgetTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1609,7 +1808,7 @@ export interface components {
         /** @enum {string} */
         JobStatus: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
         /** @enum {string} */
-        ImportResourceType: "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES";
+        ImportResourceType: "FULL_WORKBOOK" | "ORGANIZATIONS" | "PROGRAMS" | "ACTIVITIES" | "SUBACTIVITIES" | "INDICATORS" | "UNITS_OF_MEASURE" | "FUNDING_SOURCES";
         RequestMeta: {
             requestId: components["schemas"]["Uuid"];
         };
@@ -2100,16 +2299,14 @@ export interface components {
             organizationId: components["schemas"]["Uuid"];
             fiscalYearId: components["schemas"]["Uuid"];
             activityId: components["schemas"]["Uuid"];
-            /** Format: uuid */
-            subactivityId?: string | null;
+            subactivityId: components["schemas"]["Uuid"];
             activeVersion: components["schemas"]["BudgetVersion"];
         };
         BudgetCreateRequest: {
             organizationId: components["schemas"]["Uuid"];
             fiscalYearId: components["schemas"]["Uuid"];
             activityId: components["schemas"]["Uuid"];
-            /** Format: uuid */
-            subactivityId?: string | null;
+            subactivityId: components["schemas"]["Uuid"];
             amount: components["schemas"]["Decimal"];
             /**
              * @default IDR
@@ -2437,12 +2634,14 @@ export interface components {
             resourceType: components["schemas"]["ImportResourceType"];
             fileName: string;
             /** @enum {string} */
-            status: "UPLOADED" | "VALIDATING" | "READY_FOR_PREVIEW" | "IMPORTING" | "COMPLETED" | "FAILED";
+            status: "UPLOADED" | "VALIDATING" | "READY_FOR_PREVIEW" | "AWAITING_APPROVAL" | "IMPORTING" | "COMPLETED" | "FAILED";
             totalRows: number;
             validRows: number;
             errorRows: number;
             duplicateRows: number;
             previewVersion: string;
+            sections?: components["schemas"]["ImportSection"][];
+            rows?: components["schemas"]["ImportPreviewRow"][];
             createdBy: components["schemas"]["Uuid"];
             /** Format: date-time */
             createdAt: string;
@@ -2457,8 +2656,23 @@ export interface components {
             problem: string;
             expectedCorrection: string;
         };
+        ImportSection: {
+            name: string;
+            status: string;
+            totalRows: number;
+            validRows: number;
+            warningRows: number;
+            errorRows: number;
+            createdRows?: number;
+            updatedRows?: number;
+            unchangedRows?: number;
+            errors?: components["schemas"]["ImportRowError"][];
+        };
         ImportPreviewRow: {
             rowNumber: number;
+            sheet?: string;
+            /** @enum {string} */
+            action?: "CREATE" | "UPDATE" | "UNCHANGED" | "INVALID";
             valid: boolean;
             values: {
                 [key: string]: unknown;
@@ -3622,6 +3836,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PeriodResponse"];
                 };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminMasterData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bundle master data untuk administrasi dan dependent selection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    createAdminMasterData: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "PROGRAM" | "ACTIVITY" | "SUBACTIVITY" | "MEASURE" | "INDICATOR" | "UNIT" | "FUNDING_SOURCE";
+                    organizationId?: string;
+                    parentId?: string;
+                    code: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Master data dibuat. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
@@ -5553,6 +5823,324 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    downloadFullImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workbook XLSX dengan stable ID dan optimistic version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    listImportSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bagian import menurut pemilik domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approvePlanningImportSections: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+                /** @description UUID unik untuk satu logical mutation attempt. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bagian milik Pimpinan disetujui. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    acceptOperationalImportSections: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+                /** @description UUID unik untuk satu logical mutation attempt. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                importId: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bagian operasional diterima sebagai Draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPlanningTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hierarki planning dengan nilai parent terhitung. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listMonitoringChecklists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar checklist monitoring. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createMonitoringChecklist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+                /** @description UUID unik untuk satu logical mutation attempt. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Checklist Draft dibuat. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishMonitoringChecklist: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+                /** @description UUID unik untuk satu logical mutation attempt. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                checklistId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checklist dipublikasikan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listProcurementPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                monitoringItemId: components["parameters"]["MonitoringItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paket dan Penawaran pada Monitoring Item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createProcurementPackage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                monitoringItemId: components["parameters"]["MonitoringItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Paket dan HPS tersimpan. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                monitoringItemId: components["parameters"]["MonitoringItemId"];
+                packageId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Penawaran tersimpan dan dapat membawa warning. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    previewBudgetTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmBudgetTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+                /** @description UUID unik untuk satu logical mutation attempt. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    previewVersion: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Versi Pagu sumber dan tujuan dibuat atomik. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

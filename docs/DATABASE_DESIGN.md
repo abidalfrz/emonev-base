@@ -429,6 +429,15 @@ id, code, name, decimal_scale, status,
 created_at/by, updated_at/by, row_version
 ```
 
+### `measures`
+
+```text
+id, subactivity_id, code, name, description, status,
+created_at/by, updated_at/by, row_version
+```
+
+Tolok Ukur adalah parent konseptual Indikator. Unique `(subactivity_id, code)`.
+
 ### `funding_sources`
 
 ```text
@@ -441,6 +450,7 @@ created_at/by, updated_at/by, row_version
 | Column | Type | Meaning |
 |---|---|---|
 | `id` | uuid | PK |
+| `measure_id` | uuid | FK not null |
 | `activity_id` | uuid | FK not null |
 | `subactivity_id` | uuid | FK nullable |
 | `unit_of_measure_id` | uuid | FK not null |

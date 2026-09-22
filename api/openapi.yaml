@@ -5134,7 +5134,7 @@ components:
           type: string
         status:
           type: string
-          enum: [UPLOADED, VALIDATING, READY_FOR_PREVIEW, IMPORTING, COMPLETED, FAILED]
+          enum: [UPLOADED, VALIDATING, READY_FOR_PREVIEW, AWAITING_APPROVAL, IMPORTING, COMPLETED, FAILED]
         totalRows:
           type: integer
           minimum: 0

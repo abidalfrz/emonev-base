@@ -239,22 +239,53 @@ func (s *Server) masterData(w http.ResponseWriter, r *http.Request, role domain.
 		}
 		allowed := map[string]string{"PROGRAM": "", "ACTIVITY": "PROGRAM", "SUBACTIVITY": "ACTIVITY", "MEASURE": "SUBACTIVITY", "INDICATOR": "MEASURE", "UNIT": "", "FUNDING_SOURCE": ""}
 		expectedParent, ok := allowed[input.Kind]
-		if !ok { s.fail(w, 422, "VALIDATION_FAILED", "Jenis master data tidak valid.", nil); return }
+		if !ok {
+			s.fail(w, 422, "VALIDATION_FAILED", "Jenis master data tidak valid.", nil)
+			return
+		}
+		unlock := s.store.RLock()
 		if expectedParent != "" {
 			parent, exists := s.store.MasterRecords[input.ParentID]
-			if !exists || parent.Kind != expectedParent || parent.OrganizationID != input.OrganizationID { s.fail(w, 422, "VALIDATION_FAILED", "Data induk tidak sesuai dengan hierarki atau OPD.", nil); return }
+			if !exists || parent.Kind != expectedParent || parent.OrganizationID != input.OrganizationID {
+				unlock()
+				s.fail(w, 422, "VALIDATION_FAILED", "Data induk tidak sesuai dengan hierarki atau OPD.", nil)
+				return
+			}
 		}
 		if input.Kind != "UNIT" && input.Kind != "FUNDING_SOURCE" {
 			organization, exists := s.store.Organizations[input.OrganizationID]
-			if !exists || organization.Label != "OPD" || organization.Status != "ACTIVE" { s.fail(w, 422, "ORGANIZATION_SCOPE_DENIED", "Pilih OPD aktif.", nil); return }
+			if !exists || organization.Label != "OPD" || organization.Status != "ACTIVE" {
+				unlock()
+				s.fail(w, 422, "ORGANIZATION_SCOPE_DENIED", "Pilih OPD aktif.", nil)
+				return
+			}
 		}
-		if masterByKey(s.store.MasterRecords, input.Kind, input.OrganizationID, input.ParentID, input.Code) != nil { s.fail(w, 409, "DUPLICATE_RESOURCE", "Kode sudah digunakan pada scope master data tersebut.", nil); return }
+		duplicate := masterByKey(s.store.MasterRecords, input.Kind, input.OrganizationID, input.ParentID, input.Code) != nil
+		unlock()
+		if duplicate {
+			s.fail(w, 409, "DUPLICATE_RESOURCE", "Kode sudah digunakan pada scope master data tersebut.", nil)
+			return
+		}
 		input.ID, input.Code, input.Name, input.Status, input.RowVersion = store.ID(strings.ToLower(input.Kind)), strings.TrimSpace(input.Code), strings.TrimSpace(input.Name), "ACTIVE", 1
-		s.store.WithLock(func() { s.store.MasterRecords[input.ID] = input; s.store.AddAudit(actor, "MASTER_DATA_CREATED", input.Kind, input.ID, "") })
+		created := false
+		s.store.WithLock(func() {
+			if masterByKey(s.store.MasterRecords, input.Kind, input.OrganizationID, input.ParentID, input.Code) == nil {
+				s.store.MasterRecords[input.ID] = input
+				s.store.AddAudit(actor, "MASTER_DATA_CREATED", input.Kind, input.ID, "")
+				created = true
+			}
+		})
+		if !created {
+			s.fail(w, 409, "DUPLICATE_RESOURCE", "Kode sudah digunakan pada scope master data tersebut.", nil)
+			return
+		}
 		s.write(w, http.StatusCreated, envelope{Data: input})
 		return
 	}
-	if r.Method != http.MethodGet { s.fail(w, 404, "RESOURCE_NOT_FOUND", "Endpoint tidak ditemukan.", nil); return }
+	if r.Method != http.MethodGet {
+		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Endpoint tidak ditemukan.", nil)
+		return
+	}
 	defer s.store.RLock()()
 	organizations := make([]domain.Organization, 0, len(s.store.Organizations))
 	for _, item := range s.store.Organizations {
@@ -307,8 +338,14 @@ func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domai
 	}
 	unlock()
 	sections, rows, validationErr := parseAndValidateMasterWorkbook(data, organizations, masters)
+	totalRows, validRows, errorRows := 0, 0, 0
+	for _, section := range sections {
+		totalRows += section.TotalRows
+		validRows += section.ValidRows
+		errorRows += section.ErrorRows
+	}
 	sum := sha256.Sum256(data)
-	job := domain.ImportJob{ID: store.ID("import"), ResourceType: resourceType, FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", PreviewVersion: store.ID("preview"), Sections: sections, Rows: rows, CreatedBy: actor, CreatedAt: time.Now().UTC()}
+	job := domain.ImportJob{ID: store.ID("import"), ResourceType: resourceType, FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", TotalRows: totalRows, ValidRows: validRows, ErrorRows: errorRows, PreviewVersion: store.ID("preview"), Sections: sections, Rows: rows, CreatedBy: actor, CreatedAt: time.Now().UTC()}
 	if validationErr != nil {
 		job.Status = "FAILED"
 	}
@@ -365,11 +402,16 @@ func (s *Server) adminImport(w http.ResponseWriter, r *http.Request, role domain
 		}
 		var commitErr error
 		s.store.WithLock(func() {
-			_, _, _, err := commitMasterRows(job.Rows, s.store.Organizations, s.store.MasterRecords)
+			working := make(map[string]domain.MasterRecord, len(s.store.MasterRecords))
+			for masterID, record := range s.store.MasterRecords {
+				working[masterID] = record
+			}
+			_, _, _, err := commitMasterRows(job.Rows, s.store.Organizations, working)
 			if err != nil {
 				commitErr = err
 				return
 			}
+			s.store.MasterRecords = working
 			for i := range job.Sections {
 				if job.Sections[i].OwnerRole == domain.RoleAdmin {
 					job.Sections[i].Status = "COMPLETED"

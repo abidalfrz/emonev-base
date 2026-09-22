@@ -185,6 +185,10 @@ type ImportJob struct {
 	FileName       string          `json:"fileName"`
 	Checksum       string          `json:"checksum"`
 	Status         string          `json:"status"`
+	TotalRows      int             `json:"totalRows"`
+	ValidRows      int             `json:"validRows"`
+	ErrorRows      int             `json:"errorRows"`
+	DuplicateRows  int             `json:"duplicateRows"`
 	PreviewVersion string          `json:"previewVersion"`
 	Sections       []ImportSection `json:"sections"`
 	Rows           []ImportRow     `json:"rows,omitempty"`
