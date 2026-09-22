@@ -55,6 +55,12 @@ func OpenSQLite(path string) (*Memory, error) {
 			_ = db.Close()
 			return nil, fmt.Errorf("decode state sqlite: %w", decodeErr)
 		}
+		if state.Organizations != nil {
+			memory.Organizations = state.Organizations
+		}
+		if state.MasterRecords != nil {
+			memory.MasterRecords = state.MasterRecords
+		}
 		memory.Budgets, memory.Monitoring, memory.Checklists, memory.Imports = state.Budgets, state.Monitoring, state.Checklists, state.Imports
 		memory.Previews, memory.Audit, memory.Users, memory.Sessions = state.Previews, state.Audit, state.Users, state.Sessions
 	} else if !errors.Is(err, sql.ErrNoRows) {

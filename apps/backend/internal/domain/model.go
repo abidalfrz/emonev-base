@@ -123,24 +123,71 @@ type ImportRowError struct {
 	Severity           string `json:"severity"`
 }
 
+type Organization struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Label     string `json:"label"`
+	ParentID  string `json:"parentId,omitempty"`
+	Status    string `json:"status"`
+	UserCount int    `json:"userCount"`
+}
+
+// MasterRecord is the runtime representation shared by manual administration and
+// Excel import. ParentID preserves the hierarchy Program -> Activity ->
+// Subactivity -> Measure -> Indicator.
+type MasterRecord struct {
+	ID             string `json:"id"`
+	Kind           string `json:"kind"`
+	OrganizationID string `json:"organizationId,omitempty"`
+	ParentID       string `json:"parentId,omitempty"`
+	Code           string `json:"code"`
+	Name           string `json:"name"`
+	Description    string `json:"description,omitempty"`
+	Dimension      string `json:"dimension,omitempty"`
+	Unit           string `json:"unit,omitempty"`
+	Aggregation    string `json:"aggregation,omitempty"`
+	Direction      string `json:"direction,omitempty"`
+	TargetRangeMin string `json:"targetRangeMin,omitempty"`
+	TargetRangeMax string `json:"targetRangeMax,omitempty"`
+	Status         string `json:"status"`
+	RowVersion     int    `json:"rowVersion"`
+}
+
 type ImportSection struct {
-	Name        string           `json:"name"`
-	OwnerRole   Role             `json:"ownerRole"`
-	Status      string           `json:"status"`
-	TotalRows   int              `json:"totalRows"`
-	ValidRows   int              `json:"validRows"`
-	WarningRows int              `json:"warningRows"`
-	ErrorRows   int              `json:"errorRows"`
-	Errors      []ImportRowError `json:"errors,omitempty"`
+	Name          string           `json:"name"`
+	OwnerRole     Role             `json:"ownerRole"`
+	Status        string           `json:"status"`
+	TotalRows     int              `json:"totalRows"`
+	ValidRows     int              `json:"validRows"`
+	WarningRows   int              `json:"warningRows"`
+	ErrorRows     int              `json:"errorRows"`
+	CreatedRows   int              `json:"createdRows"`
+	UpdatedRows   int              `json:"updatedRows"`
+	UnchangedRows int              `json:"unchangedRows"`
+	Errors        []ImportRowError `json:"errors,omitempty"`
+}
+
+type ImportRow struct {
+	RowNumber          int               `json:"rowNumber"`
+	Sheet              string            `json:"sheet"`
+	Action             string            `json:"action"`
+	Valid              bool              `json:"valid"`
+	Values             map[string]string `json:"values"`
+	Errors             []ImportRowError  `json:"errors"`
+	ImportedEntityType string            `json:"importedEntityType,omitempty"`
+	ImportedEntityID   string            `json:"importedEntityId,omitempty"`
 }
 
 type ImportJob struct {
 	ID             string          `json:"id"`
+	ResourceType   string          `json:"resourceType"`
 	FileName       string          `json:"fileName"`
 	Checksum       string          `json:"checksum"`
 	Status         string          `json:"status"`
 	PreviewVersion string          `json:"previewVersion"`
 	Sections       []ImportSection `json:"sections"`
+	Rows           []ImportRow     `json:"rows,omitempty"`
 	CreatedBy      string          `json:"createdBy"`
 	CreatedAt      time.Time       `json:"createdAt"`
 }

@@ -5,30 +5,38 @@ import { useState, type FormEvent } from "react";
 
 import { AdminPage } from "@/features/admin/components/admin-page-state";
 import { useAdmin } from "@/features/admin/components/admin-provider";
-import type { ImportResourceType } from "@/features/admin/domain/types";
-
-const resources: [ImportResourceType, string][] = [
-  ["FULL_WORKBOOK", "Workbook E-Monev lengkap"],
-  ["ORGANIZATIONS", "Organisasi"],
-  ["PROGRAMS", "Program"],
-  ["ACTIVITIES", "Kegiatan"],
-  ["SUBACTIVITIES", "Subkegiatan"],
-  ["INDICATORS", "Indikator"],
-  ["UNITS_OF_MEASURE", "Satuan"],
-  ["FUNDING_SOURCES", "Sumber dana"],
-];
 
 export default function Page() {
-  const { state, uploadImport, confirmImport } = useAdmin();
-  const [type, setType] = useState<ImportResourceType>("FULL_WORKBOOK");
+  const { state, uploadImport, downloadImportTemplate, confirmImport } = useAdmin();
   const [file, setFile] = useState<File | null>(null);
-  const [clean, setClean] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!file) return;
-    await uploadImport(type, file, clean);
+    await uploadImport("FULL_WORKBOOK", file);
     setFile(null);
+  }
+
+  async function downloadTemplate() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const { blob, fileName } = await downloadImportTemplate();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setDownloadError(reason instanceof Error ? reason.message : "Template gagal diunduh.");
+    } finally {
+      setDownloading(false);
+    }
   }
 
   return (
@@ -38,7 +46,7 @@ export default function Page() {
     >
       {state && (
         <div className="space-y-6">
-          <section className="surface-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="template-heading"><div><h2 id="template-heading" className="font-bold">Template Excel E-Monev</h2><p className="mt-1 text-sm text-muted-foreground">Unduh workbook lengkap, isi seluruh sheet sesuai petunjuk, lalu unggah untuk validasi dan preview.</p></div><a href="/api/v1/admin/import-templates/full" download className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft"><FileXls size={19} aria-hidden="true" />Unduh template Excel</a></section>
+          <section className="surface-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="template-heading"><div><h2 id="template-heading" className="font-bold">Template Excel E-Monev</h2><p className="mt-1 text-sm text-muted-foreground">Unduh workbook lengkap, isi seluruh sheet sesuai petunjuk, lalu unggah untuk validasi dan preview.</p>{downloadError && <p role="alert" className="mt-2 text-sm text-destructive">{downloadError}</p>}</div><button type="button" onClick={downloadTemplate} disabled={downloading} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft disabled:cursor-wait disabled:opacity-60"><FileXls size={19} aria-hidden="true" />{downloading ? "Mengunduh…" : "Unduh template Excel"}</button></section>
           <form onSubmit={upload} className="surface-card p-5">
             <ol aria-label="Tahap impor" className="mb-6 grid gap-3 text-sm sm:grid-cols-3">
               <li className="rounded-lg border border-primary bg-primary-soft p-3 font-semibold text-primary">1. Pilih file</li>
@@ -46,21 +54,12 @@ export default function Page() {
               <li className="rounded-lg border border-border p-3 font-semibold">3. Konfirmasi</li>
             </ol>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Jenis data
-                <select value={type} onChange={(event) => setType(event.target.value as ImportResourceType)} className="min-h-11 min-w-0 rounded-lg border border-border bg-card px-3 font-normal">
-                  {resources.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
+              <div className="rounded-lg bg-muted p-3 text-sm"><span className="font-semibold">Jenis data</span><span className="mt-1 block text-muted-foreground">Workbook E-Monev lengkap</span></div>
               <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
-                File CSV/XLSX
-                <input required type="file" accept=".csv,.xlsx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
+                File XLSX
+                <input required type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
               </label>
             </div>
-            <label className="mt-4 flex min-h-11 items-start gap-3 rounded-lg bg-muted p-3 text-sm">
-              <input type="checkbox" checked={clean} onChange={(event) => setClean(event.target.checked)} className="mt-1 size-5 shrink-0" />
-              <span><b className="block">Simulasikan file tanpa error</b><span className="text-muted-foreground">Khusus preview lokal untuk menguji alur konfirmasi berhasil.</span></span>
-            </label>
             <button disabled={!file} className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"><FileArrowUp size={19} aria-hidden="true" />Validasi file</button>
           </form>
 
@@ -96,7 +95,7 @@ export default function Page() {
                 )}
                 <div className="flex flex-col justify-between gap-3 border-t border-border p-5 sm:flex-row sm:items-center">
                   <p className="text-xs text-muted-foreground">Hanya {job.validRows} baris valid yang akan ditulis. Baris error tetap ditolak.</p>
-                  {job.status !== "COMPLETED" && <button type="button" onClick={() => confirmImport(job.id, job.previewVersion)} disabled={job.validRows === 0} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white disabled:opacity-50"><CheckCircle size={19} aria-hidden="true" />Konfirmasi {job.validRows} baris valid</button>}
+                  {job.status === "READY_FOR_PREVIEW" && <button type="button" onClick={() => confirmImport(job.id, job.previewVersion)} disabled={job.validRows === 0 || job.errorRows > 0} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white disabled:opacity-50"><CheckCircle size={19} aria-hidden="true" />Konfirmasi master data</button>}
                 </div>
               </article>
             );

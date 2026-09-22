@@ -12,8 +12,10 @@ npm run test
 npm run build
 ```
 
-Preview menggunakan mock adapter secara default. Salin `.env.example` menjadi
-`.env.local` hanya jika perlu mengganti mode API atau base URL.
+Development menggunakan adapter HTTP dan same-origin rewrite ke backend secara
+default. Jalankan backend pada `127.0.0.1:8080`, lalu restart Next.js setelah
+mengubah `.env.local`. Mode mock tetap tersedia dengan mengatur
+`NEXT_PUBLIC_API_MODE=mock` untuk preview terisolasi.
 
 ## Sources of Truth
 

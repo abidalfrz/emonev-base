@@ -166,7 +166,7 @@ export function validateMasterRecord(record: MasterRecordInput) {
   if (!record.code.trim()) throw new DomainPreviewError("VALIDATION_FAILED", "Kode master data wajib diisi.");
   if (record.name.trim().length < 3) throw new DomainPreviewError("VALIDATION_FAILED", "Nama master data minimal 3 karakter.");
   if (isOrganizationScopedMasterKind(record.kind) && !record.organizationId) throw new DomainPreviewError("VALIDATION_FAILED", "Pilih OPD sebelum menambahkan master data.");
-  if (["ACTIVITY", "SUBACTIVITY", "INDICATOR"].includes(record.kind) && !record.parentId) throw new DomainPreviewError("VALIDATION_FAILED", "Pilih data induk sebelum menambahkan master data.");
+  if (["ACTIVITY", "SUBACTIVITY", "MEASURE", "INDICATOR"].includes(record.kind) && !record.parentId) throw new DomainPreviewError("VALIDATION_FAILED", "Pilih data induk sebelum menambahkan master data.");
 }
 
 export function updateThreshold(

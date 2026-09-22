@@ -11,7 +11,7 @@ go run ./cmd/migrate up
 go run ./cmd/api
 ```
 
-API tersedia di `http://127.0.0.1:8080/api/v1`; health check di `/health/live` dan `/health/ready`.
+API tersedia di `http://127.0.0.1:8080/api/v1`; health check di `/health`, `/health/live`, dan `/health/ready`.
 
 Akun development memakai password dari `DEMO_PASSWORD` saat database pertama kali dibuat:
 

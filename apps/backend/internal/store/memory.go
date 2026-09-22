@@ -31,29 +31,33 @@ type Session struct {
 }
 
 type snapshotState struct {
-	Budgets    map[string]domain.Budget         `json:"budgets"`
-	Monitoring map[string]domain.MonitoringItem `json:"monitoring"`
-	Checklists map[string]domain.Checklist      `json:"checklists"`
-	Imports    map[string]domain.ImportJob      `json:"imports"`
-	Previews   map[string]domain.TransferImpact `json:"previews"`
-	Audit      []domain.AuditEvent              `json:"audit"`
-	Users      map[string]User                  `json:"users"`
-	Sessions   map[string]Session               `json:"sessions"`
+	Organizations map[string]domain.Organization   `json:"organizations"`
+	MasterRecords map[string]domain.MasterRecord   `json:"masterRecords"`
+	Budgets       map[string]domain.Budget         `json:"budgets"`
+	Monitoring    map[string]domain.MonitoringItem `json:"monitoring"`
+	Checklists    map[string]domain.Checklist      `json:"checklists"`
+	Imports       map[string]domain.ImportJob      `json:"imports"`
+	Previews      map[string]domain.TransferImpact `json:"previews"`
+	Audit         []domain.AuditEvent              `json:"audit"`
+	Users         map[string]User                  `json:"users"`
+	Sessions      map[string]Session               `json:"sessions"`
 }
 
 type Memory struct {
-	mu         sync.RWMutex
-	Budgets    map[string]domain.Budget
-	Monitoring map[string]domain.MonitoringItem
-	Checklists map[string]domain.Checklist
-	Imports    map[string]domain.ImportJob
-	Previews   map[string]domain.TransferImpact
-	Audit      []domain.AuditEvent
-	Users      map[string]User
-	Sessions   map[string]Session
-	persist    func(snapshotState) error
-	close      func() error
-	lastError  error
+	mu            sync.RWMutex
+	Organizations map[string]domain.Organization
+	MasterRecords map[string]domain.MasterRecord
+	Budgets       map[string]domain.Budget
+	Monitoring    map[string]domain.MonitoringItem
+	Checklists    map[string]domain.Checklist
+	Imports       map[string]domain.ImportJob
+	Previews      map[string]domain.TransferImpact
+	Audit         []domain.AuditEvent
+	Users         map[string]User
+	Sessions      map[string]Session
+	persist       func(snapshotState) error
+	close         func() error
+	lastError     error
 }
 
 func NewMemory() *Memory {
@@ -78,7 +82,31 @@ func NewMemory() *Memory {
 		user.PasswordHash = string(hash)
 		users[user.Identifier] = user
 	}
-	return &Memory{Budgets: map[string]domain.Budget{b1.ID: b1, b2.ID: b2}, Monitoring: map[string]domain.MonitoringItem{m.ID: m}, Checklists: map[string]domain.Checklist{}, Imports: map[string]domain.ImportJob{}, Previews: map[string]domain.TransferImpact{}, Audit: []domain.AuditEvent{}, Users: users, Sessions: map[string]Session{}}
+	organizations := map[string]domain.Organization{
+		"org-root":   {ID: "org-root", Code: "INST-001", Name: "Pemerintah Kota Nusantara", Label: "Institution", Status: "ACTIVE", UserCount: 4},
+		"org-health": {ID: "org-health", Code: "OPD-001", Name: "Dinas Kesehatan", Label: "OPD", ParentID: "org-root", Status: "ACTIVE", UserCount: 12},
+		"org-edu":    {ID: "org-edu", Code: "OPD-002", Name: "Dinas Pendidikan", Label: "OPD", ParentID: "org-root", Status: "ACTIVE", UserCount: 10},
+		"org-pupr":   {ID: "org-pupr", Code: "OPD-003", Name: "Dinas PUPR", Label: "OPD", ParentID: "org-root", Status: "ACTIVE", UserCount: 9},
+		"org-social": {ID: "org-social", Code: "OPD-004", Name: "Dinas Sosial", Label: "OPD", ParentID: "org-root", Status: "ACTIVE", UserCount: 7},
+	}
+	masters := map[string]domain.MasterRecord{}
+	seedMaster := func(record domain.MasterRecord) { masters[record.ID] = record }
+	seedMaster(domain.MasterRecord{ID: "program-health", Kind: "PROGRAM", OrganizationID: "org-health", Code: "1.02.01", Name: "Program Pelayanan Kesehatan", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "activity-health", Kind: "ACTIVITY", OrganizationID: "org-health", ParentID: "program-health", Code: "1.02.01.2.01", Name: "Peningkatan Layanan Kesehatan Dasar", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "sub-health-01", Kind: "SUBACTIVITY", OrganizationID: "org-health", ParentID: "activity-health", Code: "1.02.01.2.01.01", Name: "Pelayanan Puskesmas", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "sub-health-02", Kind: "SUBACTIVITY", OrganizationID: "org-health", ParentID: "activity-health", Code: "1.02.01.2.01.02", Name: "Pengadaan Alat Kesehatan", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "program-edu", Kind: "PROGRAM", OrganizationID: "org-edu", Code: "1.01.02", Name: "Program Pengelolaan Pendidikan", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "activity-edu", Kind: "ACTIVITY", OrganizationID: "org-edu", ParentID: "program-edu", Code: "1.01.02.2.02", Name: "Pengelolaan Pendidikan Sekolah Dasar", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "sub-edu-01", Kind: "SUBACTIVITY", OrganizationID: "org-edu", ParentID: "activity-edu", Code: "1.01.02.2.02.01", Name: "Rehabilitasi Ruang Kelas", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "measure-01", Kind: "MEASURE", OrganizationID: "org-health", ParentID: "sub-health-01", Code: "TM-001", Name: "Mutu layanan Puskesmas", Description: "Kualitas fasilitas dan layanan dasar", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "measure-02", Kind: "MEASURE", OrganizationID: "org-health", ParentID: "sub-health-02", Code: "TM-002", Name: "Ketersediaan alat kesehatan", Description: "Kesiapan alat kesehatan prioritas", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "measure-03", Kind: "MEASURE", OrganizationID: "org-edu", ParentID: "sub-edu-01", Code: "TM-003", Name: "Kondisi ruang kelas", Description: "Kelayakan ruang belajar", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "ind-01", Kind: "INDICATOR", OrganizationID: "org-health", ParentID: "measure-01", Code: "IK-001", Name: "Persentase fasilitas memenuhi standar", Dimension: "PERFORMANCE", Unit: "PCT", Aggregation: "WEIGHTED_AVERAGE", Direction: "HIGHER_IS_BETTER", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "ind-02", Kind: "INDICATOR", OrganizationID: "org-health", ParentID: "measure-01", Code: "IK-FIN-001", Name: "Persentase penyerapan anggaran", Dimension: "FINANCIAL", Unit: "PCT", Aggregation: "LAST_VALUE", Direction: "HIGHER_IS_BETTER", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "ind-03", Kind: "INDICATOR", OrganizationID: "org-edu", ParentID: "measure-03", Code: "IK-002", Name: "Persentase ruang kelas berkondisi baik", Dimension: "PERFORMANCE", Unit: "PCT", Aggregation: "WEIGHTED_AVERAGE", Direction: "HIGHER_IS_BETTER", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "unit-1", Kind: "UNIT", Code: "PCT", Name: "Persen", Status: "ACTIVE", RowVersion: 1})
+	seedMaster(domain.MasterRecord{ID: "funding-1", Kind: "FUNDING_SOURCE", Code: "APBD", Name: "Anggaran Pendapatan dan Belanja Daerah", Status: "ACTIVE", RowVersion: 1})
+	return &Memory{Organizations: organizations, MasterRecords: masters, Budgets: map[string]domain.Budget{b1.ID: b1, b2.ID: b2}, Monitoring: map[string]domain.MonitoringItem{m.ID: m}, Checklists: map[string]domain.Checklist{}, Imports: map[string]domain.ImportJob{}, Previews: map[string]domain.TransferImpact{}, Audit: []domain.AuditEvent{}, Users: users, Sessions: map[string]Session{}}
 }
 
 func ID(prefix string) string {
@@ -93,7 +121,7 @@ func sessionKey(token string) string {
 }
 
 func (m *Memory) snapshot() snapshotState {
-	return snapshotState{Budgets: m.Budgets, Monitoring: m.Monitoring, Checklists: m.Checklists, Imports: m.Imports, Previews: m.Previews, Audit: m.Audit, Users: m.Users, Sessions: m.Sessions}
+	return snapshotState{Organizations: m.Organizations, MasterRecords: m.MasterRecords, Budgets: m.Budgets, Monitoring: m.Monitoring, Checklists: m.Checklists, Imports: m.Imports, Previews: m.Previews, Audit: m.Audit, Users: m.Users, Sessions: m.Sessions}
 }
 
 func (m *Memory) persistLocked() {

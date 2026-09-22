@@ -13,6 +13,7 @@ export interface AdminRepository {
   reviseBudget(id: string, expectedVersion: number, amount: number, reason: string): Promise<AdminState>;
   saveThreshold(id: string, expectedVersion: number, warningGap: number, criticalGap: number, effectiveFrom: string, reason: string): Promise<AdminState>;
   uploadImport(resourceType: ImportResourceType, fileName: File | string, clean?: boolean): Promise<AdminState>;
+  downloadImportTemplate(): Promise<{ blob: Blob; fileName: string }>;
   confirmImport(id: string, previewVersion: string): Promise<AdminState>;
   reset(): Promise<AdminState>;
 }

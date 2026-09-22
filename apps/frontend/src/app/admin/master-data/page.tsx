@@ -11,6 +11,7 @@ const kinds: [MasterKind, string][] = [
   ["PROGRAM", "Program"],
   ["ACTIVITY", "Kegiatan"],
   ["SUBACTIVITY", "Subkegiatan"],
+  ["MEASURE", "Tolok Ukur"],
   ["INDICATOR", "Indikator"],
   ["UNIT", "Satuan"],
   ["FUNDING_SOURCE", "Sumber dana"],
@@ -19,7 +20,8 @@ const kinds: [MasterKind, string][] = [
 const parentKinds: Partial<Record<MasterKind, MasterKind>> = {
   ACTIVITY: "PROGRAM",
   SUBACTIVITY: "ACTIVITY",
-  INDICATOR: "SUBACTIVITY",
+  MEASURE: "SUBACTIVITY",
+  INDICATOR: "MEASURE",
 };
 
 export default function Page() {
@@ -83,7 +85,7 @@ export default function Page() {
   return (
     <AdminPage
       title="Master Data"
-      description="Pilih OPD untuk mengelola hierarki Program, Kegiatan, Subkegiatan, dan Indikator. Satuan dan Sumber Dana berlaku global."
+      description="Pilih OPD untuk mengelola hierarki Program, Kegiatan, Subkegiatan, Tolok Ukur, dan Indikator. Satuan dan Sumber Dana berlaku global."
     >
       {state && (
         <div className="space-y-6">

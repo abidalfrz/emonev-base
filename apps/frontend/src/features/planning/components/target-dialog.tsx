@@ -73,11 +73,18 @@ export function TargetDialog({
     ).map((record) => record.id)),
     [activityId, masterRecords, organizationId],
   );
+  const measureIds = useMemo(
+    () => new Set(masterRecords.filter(
+      (record) => record.kind === "MEASURE"
+        && Boolean(record.parentId && subactivityIds.has(record.parentId)),
+    ).map((record) => record.id)),
+    [masterRecords, subactivityIds],
+  );
   const indicatorOptions = masterRecords.filter(
     (record) => record.kind === "INDICATOR"
       && record.dimension === dimension
       && record.organizationId === organizationId
-      && Boolean(record.parentId && subactivityIds.has(record.parentId))
+      && Boolean(record.parentId && (measureIds.has(record.parentId) || subactivityIds.has(record.parentId)))
       && record.status === "ACTIVE",
   );
   const periodOptions = periods.filter(

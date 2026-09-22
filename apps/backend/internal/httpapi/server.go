@@ -1,13 +1,10 @@
 package httpapi
 
 import (
-	"archive/zip"
-	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -58,6 +55,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Idempotency-Key")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition, X-Request-ID, X-CSRF-Token")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -71,15 +69,15 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	if path == "" {
 		path = "/"
 	}
-	if path == "/health/live" {
-		s.ok(w, map[string]string{"status": "ok"})
-		return
-	}
-	if path == "/health/ready" {
+	if (path == "/health" || path == "/health/ready") && r.Method == http.MethodGet {
 		if err := s.store.Health(); err != nil {
 			s.fail(w, http.StatusServiceUnavailable, "STORE_NOT_READY", err.Error(), nil)
 			return
 		}
+		s.ok(w, map[string]string{"status": "ok"})
+		return
+	}
+	if path == "/health/live" && r.Method == http.MethodGet {
 		s.ok(w, map[string]string{"status": "ok"})
 		return
 	}
@@ -106,6 +104,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case path == "/api/v1/admin/master-data":
+		s.masterData(w, r, role, actor)
 	case path == "/api/v1/admin/import-templates/full" && r.Method == http.MethodGet:
 		s.template(w, role)
 	case path == "/api/v1/admin/imports" && r.Method == http.MethodPost:
@@ -226,6 +226,47 @@ func (s *Server) template(w http.ResponseWriter, role domain.Role) {
 	_, _ = io.Copy(w, file)
 }
 
+func (s *Server) masterData(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
+	if role != domain.RoleAdmin && !(role == domain.RolePimpinan && r.Method == http.MethodGet) {
+		s.forbidden(w)
+		return
+	}
+	if r.Method == http.MethodPost {
+		var input domain.MasterRecord
+		if json.NewDecoder(r.Body).Decode(&input) != nil || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+			s.fail(w, 422, "VALIDATION_FAILED", "Kode dan nama master data wajib diisi.", nil)
+			return
+		}
+		allowed := map[string]string{"PROGRAM": "", "ACTIVITY": "PROGRAM", "SUBACTIVITY": "ACTIVITY", "MEASURE": "SUBACTIVITY", "INDICATOR": "MEASURE", "UNIT": "", "FUNDING_SOURCE": ""}
+		expectedParent, ok := allowed[input.Kind]
+		if !ok { s.fail(w, 422, "VALIDATION_FAILED", "Jenis master data tidak valid.", nil); return }
+		if expectedParent != "" {
+			parent, exists := s.store.MasterRecords[input.ParentID]
+			if !exists || parent.Kind != expectedParent || parent.OrganizationID != input.OrganizationID { s.fail(w, 422, "VALIDATION_FAILED", "Data induk tidak sesuai dengan hierarki atau OPD.", nil); return }
+		}
+		if input.Kind != "UNIT" && input.Kind != "FUNDING_SOURCE" {
+			organization, exists := s.store.Organizations[input.OrganizationID]
+			if !exists || organization.Label != "OPD" || organization.Status != "ACTIVE" { s.fail(w, 422, "ORGANIZATION_SCOPE_DENIED", "Pilih OPD aktif.", nil); return }
+		}
+		if masterByKey(s.store.MasterRecords, input.Kind, input.OrganizationID, input.ParentID, input.Code) != nil { s.fail(w, 409, "DUPLICATE_RESOURCE", "Kode sudah digunakan pada scope master data tersebut.", nil); return }
+		input.ID, input.Code, input.Name, input.Status, input.RowVersion = store.ID(strings.ToLower(input.Kind)), strings.TrimSpace(input.Code), strings.TrimSpace(input.Name), "ACTIVE", 1
+		s.store.WithLock(func() { s.store.MasterRecords[input.ID] = input; s.store.AddAudit(actor, "MASTER_DATA_CREATED", input.Kind, input.ID, "") })
+		s.write(w, http.StatusCreated, envelope{Data: input})
+		return
+	}
+	if r.Method != http.MethodGet { s.fail(w, 404, "RESOURCE_NOT_FOUND", "Endpoint tidak ditemukan.", nil); return }
+	defer s.store.RLock()()
+	organizations := make([]domain.Organization, 0, len(s.store.Organizations))
+	for _, item := range s.store.Organizations {
+		organizations = append(organizations, item)
+	}
+	masters := make([]domain.MasterRecord, 0, len(s.store.MasterRecords))
+	for _, item := range s.store.MasterRecords {
+		masters = append(masters, item)
+	}
+	s.ok(w, map[string]any{"organizations": organizations, "masterRecords": masters})
+}
+
 func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
 	if role != domain.RoleAdmin {
 		s.forbidden(w)
@@ -241,14 +282,33 @@ func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domai
 		return
 	}
 	defer file.Close()
+	resourceType := r.FormValue("resourceType")
+	if resourceType != "FULL_WORKBOOK" {
+		s.fail(w, 422, "VALIDATION_FAILED", "Import saat ini hanya mendukung FULL_WORKBOOK.", nil)
+		return
+	}
+	if !strings.HasSuffix(strings.ToLower(header.Filename), ".xlsx") {
+		s.fail(w, 422, "VALIDATION_FAILED", "File import harus berformat XLSX.", nil)
+		return
+	}
 	data, err := io.ReadAll(io.LimitReader(file, 32<<20))
 	if err != nil {
 		s.fail(w, 422, "VALIDATION_FAILED", "File tidak dapat dibaca.", nil)
 		return
 	}
-	sections, validationErr := validateWorkbook(data)
+	unlock := s.store.RLock()
+	organizations := make(map[string]domain.Organization, len(s.store.Organizations))
+	masters := make(map[string]domain.MasterRecord, len(s.store.MasterRecords))
+	for id, item := range s.store.Organizations {
+		organizations[id] = item
+	}
+	for id, item := range s.store.MasterRecords {
+		masters[id] = item
+	}
+	unlock()
+	sections, rows, validationErr := parseAndValidateMasterWorkbook(data, organizations, masters)
 	sum := sha256.Sum256(data)
-	job := domain.ImportJob{ID: store.ID("import"), FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", PreviewVersion: store.ID("preview"), Sections: sections, CreatedBy: actor, CreatedAt: time.Now().UTC()}
+	job := domain.ImportJob{ID: store.ID("import"), ResourceType: resourceType, FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", PreviewVersion: store.ID("preview"), Sections: sections, Rows: rows, CreatedBy: actor, CreatedAt: time.Now().UTC()}
 	if validationErr != nil {
 		job.Status = "FAILED"
 	}
@@ -281,7 +341,7 @@ func (s *Server) adminImport(w http.ResponseWriter, r *http.Request, role domain
 		return
 	}
 	if len(parts) == 2 && parts[1] == "preview" && r.Method == http.MethodGet {
-		s.ok(w, job.Sections)
+		s.ok(w, job.Rows)
 		return
 	}
 	if len(parts) == 2 && parts[1] == "confirm" && r.Method == http.MethodPost {
@@ -293,15 +353,38 @@ func (s *Server) adminImport(w http.ResponseWriter, r *http.Request, role domain
 			s.fail(w, 409, "CONCURRENCY_CONFLICT", "Preview import telah berubah.", nil)
 			return
 		}
-		for i := range job.Sections {
-			if job.Sections[i].OwnerRole == domain.RoleAdmin {
-				job.Sections[i].Status = "COMPLETED"
-			} else {
-				job.Sections[i].Status = "AWAITING_APPROVAL"
+		if job.Status != "READY_FOR_PREVIEW" {
+			s.fail(w, 422, "VALIDATION_FAILED", "Import tidak siap dikonfirmasi.", nil)
+			return
+		}
+		for _, section := range job.Sections {
+			if section.OwnerRole == domain.RoleAdmin && section.ErrorRows > 0 {
+				s.fail(w, 422, "VALIDATION_FAILED", "Perbaiki seluruh error master data sebelum konfirmasi.", section.Errors)
+				return
 			}
 		}
-		job.Status = "AWAITING_APPROVAL"
-		s.store.WithLock(func() { s.store.Imports[id] = job; s.store.AddAudit(actor, "IMPORT_CONFIRMED", "ImportJob", id, "") })
+		var commitErr error
+		s.store.WithLock(func() {
+			_, _, _, err := commitMasterRows(job.Rows, s.store.Organizations, s.store.MasterRecords)
+			if err != nil {
+				commitErr = err
+				return
+			}
+			for i := range job.Sections {
+				if job.Sections[i].OwnerRole == domain.RoleAdmin {
+					job.Sections[i].Status = "COMPLETED"
+				} else {
+					job.Sections[i].Status = "AWAITING_APPROVAL"
+				}
+			}
+			job.Status = "AWAITING_APPROVAL"
+			s.store.Imports[id] = job
+			s.store.AddAudit(actor, "IMPORT_CONFIRMED", "ImportJob", id, "Master data Admin dikomit")
+		})
+		if commitErr != nil {
+			s.fail(w, 409, "CONCURRENCY_CONFLICT", commitErr.Error(), nil)
+			return
+		}
 		s.write(w, 202, envelope{Data: job})
 		return
 	}
@@ -835,61 +918,6 @@ func (s *Server) planningTree(w http.ResponseWriter) {
 	s.ok(w, programs)
 }
 
-func validateWorkbook(data []byte) ([]domain.ImportSection, error) {
-	required := []string{"Struktur", "Tolok_Ukur", "Indikator", "Target", "Pagu", "Checklist", "Checklist_Item", "Paket", "Penawaran", "Realisasi", "Evidence_Meta"}
-	seen := map[string]bool{}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return failedSections(required, "File bukan XLSX yang valid"), err
-	}
-	for _, f := range zr.File {
-		if f.Name != "xl/workbook.xml" {
-			continue
-		}
-		rc, e := f.Open()
-		if e != nil {
-			continue
-		}
-		var wb struct {
-			Sheets []struct {
-				Name string `xml:"name,attr"`
-			} `xml:"sheets>sheet"`
-		}
-		e = xml.NewDecoder(rc).Decode(&wb)
-		_ = rc.Close()
-		if e == nil {
-			for _, sh := range wb.Sheets {
-				seen[sh.Name] = true
-			}
-		}
-	}
-	sections := []domain.ImportSection{}
-	owner := func(name string) domain.Role {
-		switch name {
-		case "Struktur", "Tolok_Ukur", "Indikator":
-			return domain.RoleAdmin
-		case "Target", "Pagu", "Checklist", "Checklist_Item":
-			return domain.RolePimpinan
-		default:
-			return domain.RoleSatker
-		}
-	}
-	missing := false
-	for _, name := range required {
-		sec := domain.ImportSection{Name: name, OwnerRole: owner(name), Status: "READY_FOR_PREVIEW", ValidRows: 1, TotalRows: 1}
-		if !seen[name] {
-			missing = true
-			sec.ValidRows = 0
-			sec.ErrorRows = 1
-			sec.Errors = []domain.ImportRowError{{RowNumber: 1, Sheet: name, Field: "sheet", Problem: "Sheet wajib tidak ditemukan", ExpectedCorrection: "Gunakan template resmi", Severity: "ERROR"}}
-		}
-		sections = append(sections, sec)
-	}
-	if missing {
-		return sections, domain.ErrValidation
-	}
-	return sections, nil
-}
 func failedSections(names []string, problem string) []domain.ImportSection {
 	rows := []domain.ImportSection{}
 	for _, n := range names {

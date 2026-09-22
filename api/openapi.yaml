@@ -869,6 +869,48 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/master-data:
+    get:
+      tags: [Administration]
+      operationId: getAdminMasterData
+      summary: Mendapatkan organization dan seluruh master planning, termasuk Tolok Ukur.
+      x-required-roles: [ADMIN, PIMPINAN]
+      responses:
+        '200':
+          description: Bundle master data untuk administrasi dan dependent selection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    post:
+      tags: [Administration]
+      operationId: createAdminMasterData
+      summary: Membuat satu master data sesuai hierarki Program hingga Indikator.
+      x-required-roles: [ADMIN]
+      x-audit-event: MASTER_DATA_CREATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, code, name]
+              properties:
+                kind:
+                  type: string
+                  enum: [PROGRAM, ACTIVITY, SUBACTIVITY, MEASURE, INDICATOR, UNIT, FUNDING_SOURCE]
+                organizationId: { type: string }
+                parentId: { type: string }
+                code: { type: string }
+                name: { type: string }
+      responses:
+        '201': { description: Master data dibuat. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /admin/programs:
     get:
       tags: [Programs]
@@ -5107,6 +5149,14 @@ components:
           minimum: 0
         previewVersion:
           type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportSection'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportPreviewRow'
         createdBy:
           $ref: '#/components/schemas/Uuid'
         createdAt:
@@ -5136,6 +5186,23 @@ components:
         expectedCorrection:
           type: string
 
+    ImportSection:
+      type: object
+      required: [name, status, totalRows, validRows, warningRows, errorRows]
+      properties:
+        name: { type: string }
+        status: { type: string }
+        totalRows: { type: integer, minimum: 0 }
+        validRows: { type: integer, minimum: 0 }
+        warningRows: { type: integer, minimum: 0 }
+        errorRows: { type: integer, minimum: 0 }
+        createdRows: { type: integer, minimum: 0 }
+        updatedRows: { type: integer, minimum: 0 }
+        unchangedRows: { type: integer, minimum: 0 }
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRowError'
     ImportPreviewRow:
       type: object
       required: [rowNumber, valid, values, errors]
@@ -5143,6 +5210,11 @@ components:
         rowNumber:
           type: integer
           minimum: 1
+        sheet:
+          type: string
+        action:
+          type: string
+          enum: [CREATE, UPDATE, UNCHANGED, INVALID]
         valid:
           type: boolean
         values:
