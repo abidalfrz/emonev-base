@@ -26,6 +26,8 @@ const shellConfig: Record<Role, ShellConfig> = {
     navigation: [
       { label: "Dashboard", href: "/satker", icon: House },
       { label: "Monitoring Saya", href: "/monitoring", icon: ChartLineUp },
+      { label: "Checklist Saya", href: "/satker/checklists", icon: ListChecks },
+      { label: "Impor Excel", href: "/satker/imports", icon: FileArrowUp },
       { label: "Riwayat Submission", href: "/submissions", icon: ClockCounterClockwise },
       { label: "Laporan", href: "/reports", icon: FileText },
     ],
@@ -37,6 +39,7 @@ const shellConfig: Record<Role, ShellConfig> = {
       { label: "Dashboard", href: "/pimpinan", icon: House },
       { label: "Antrean Review", href: "/pimpinan/review", icon: ListChecks },
       { label: "Checklist Monitoring", href: "/pimpinan/checklists", icon: ListChecks },
+      { label: "Impor Excel", href: "/pimpinan/imports", icon: FileArrowUp },
       { label: "Monitoring OPD", href: "/pimpinan/organizations", icon: ChartBar },
       { label: "Target & Anggaran", href: "/pimpinan/planning", icon: SlidersHorizontal },
       { label: "Pergeseran Anggaran", href: "/pimpinan/budget-transfers", icon: ArrowsLeftRight },

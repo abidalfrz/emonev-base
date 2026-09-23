@@ -12,7 +12,7 @@ import (
 func main() {
 	addr := os.Getenv("HTTP_HOST") + ":" + os.Getenv("HTTP_PORT")
 	if addr == ":" {
-		addr = "127.0.0.1:8080"
+		addr = "127.0.0.1:8081"
 	}
 	databasePath := os.Getenv("DATABASE_PATH")
 	if databasePath == "" {

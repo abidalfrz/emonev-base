@@ -46,7 +46,8 @@ export class MockMonitoringRepository implements MonitoringRepository {
   async submit(id: string) { const item = this.find(id); if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan."); return this.replace(applySatkerTransition(item, "SUBMIT")); }
   async resubmit(id: string) { const item = this.find(id); if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan."); return this.replace(applySatkerTransition(item, "RESUBMIT")); }
 
-  async addEvidence(id: string, evidence: EvidenceFile) {
+  async addEvidence(id: string, evidence: EvidenceFile, file?: File) {
+	void file;
     const item = this.find(id);
     if (!item) throw new DomainPreviewError("RESOURCE_NOT_FOUND", "Monitoring item tidak ditemukan.");
     assertSatkerMutation(item, "SAVE_DRAFT");

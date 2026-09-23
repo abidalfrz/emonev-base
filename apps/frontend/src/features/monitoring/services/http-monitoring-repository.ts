@@ -3,8 +3,9 @@ import type { MonitoringRepository } from "./monitoring-repository";
 
 interface ApiRealization { version: number; performanceActual: string; financialActual: number; notes: string; cause: string; followUpPlan: string; }
 interface ApiBudgetVersion { versionNumber: number; amount: number; }
-interface ApiMonitoringItem { id: string; submissionId: string; organizationId: string; programCode: string; activityCode: string; subactivityCode: string; indicatorCode: string; fiscalYearId: string; periodId: string; status: MonitoringItem["status"]; budgetVersion: ApiBudgetVersion; realization: ApiRealization; packages: ProcurementPackage[]; allowedActions: MonitoringItem["allowedActions"]; }
-interface ApiMonitoringEnvelope { item: ApiMonitoringItem; remainingBudget: number; }
+interface ApiTarget { value: string; }
+interface ApiMonitoringItem { id: string; submissionId: string; organizationId: string; programCode: string; activityCode: string; subactivityCode: string; indicatorCode: string; fiscalYearId: string; periodId: string; status: MonitoringItem["status"]; budgetVersion: ApiBudgetVersion; realization: ApiRealization; packages: ProcurementPackage[]; evidences?: EvidenceFile[]; operationalVersion?: number; allowedActions: MonitoringItem["allowedActions"]; }
+interface ApiMonitoringEnvelope { item: ApiMonitoringItem; target?: ApiTarget | null; remainingBudget: number; }
 
 export class HttpMonitoringRepository implements MonitoringRepository {
   constructor(private readonly baseUrl: string) {}
@@ -16,20 +17,21 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     return body.data as T;
   }
 
-  private normalize({ item, remainingBudget }: ApiMonitoringEnvelope): MonitoringItem {
+  private normalize({ item, target: apiTarget, remainingBudget }: ApiMonitoringEnvelope): MonitoringItem {
     const financial = Number(item.realization.financialActual ?? 0);
     const performance = Number(item.realization.performanceActual ?? 0);
+    const target = apiTarget ? Number(apiTarget.value) : null;
     return {
       id: item.id, code: item.subactivityCode || item.indicatorCode || item.id, submissionId: item.submissionId,
       organizationId: item.organizationId, organization: item.organizationId, fiscalYearId: item.fiscalYearId,
       fiscalYear: Number(item.fiscalYearId.replace(/\D/g, "")) || new Date().getFullYear(), periodId: item.periodId,
       period: item.periodId, periodState: "OPEN", program: item.programCode, activity: item.activityCode,
-      indicator: item.indicatorCode, unit: "%", performanceDirection: "HIGHER_IS_BETTER", target: null,
-      targetAvailable: false, actual: performance, periodicActual: performance, budget: item.budgetVersion.amount,
+      indicator: item.indicatorCode, unit: "%", performanceDirection: "HIGHER_IS_BETTER", target,
+      targetAvailable: target !== null && Number.isFinite(target), actual: performance, periodicActual: performance, budget: item.budgetVersion.amount,
       budgetVersion: item.budgetVersion.versionNumber, budgetRealization: financial, remainingBudget,
       packages: item.packages ?? [], financialTarget: null, status: item.status, allowedActions: item.allowedActions,
       severity: "ON_TRACK", narrative: item.realization.notes ?? "", cause: item.realization.cause ?? "",
-      followUp: item.realization.followUpPlan ?? "", evidences: [], revisionNumber: 0,
+      followUp: item.realization.followUpPlan ?? "", evidences: item.evidences ?? [], operationalVersion: item.operationalVersion, revisionNumber: 0,
       version: item.realization.version, updatedAt: new Date().toISOString(), history: [],
     };
   }
@@ -48,11 +50,11 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     const performance = payload.values.find((entry) => entry.dimension === "PERFORMANCE" && entry.valueType === "CUMULATIVE")?.actual ?? "0";
     const financial = payload.values.find((entry) => entry.dimension === "FINANCIAL")?.actual ?? "0";
     const item = await this.request<ApiMonitoringItem>(`/monitoring-items/${id}/realization-draft`, { method: "PUT", body: JSON.stringify({ version: payload.version, performanceActual: performance, financialActual: Number(financial), notes: payload.notes, cause: payload.cause, followUpPlan: payload.followUpPlan }) });
-    return this.normalize({ item, remainingBudget: item.budgetVersion.amount - item.realization.financialActual });
+    return (await this.get(item.id))!;
   }
   private async transition(id: string, action: "submit" | "resubmit") {
     const item = await this.request<ApiMonitoringItem>(`/submissions/${id}/${action}`, { method: "POST" });
-    return this.normalize({ item, remainingBudget: item.budgetVersion.amount - item.realization.financialActual });
+    return (await this.get(item.id))!;
   }
   async submit(id: string) { return this.transition(id, "submit"); }
   async resubmit(id: string) { return this.transition(id, "resubmit"); }
@@ -64,7 +66,19 @@ export class HttpMonitoringRepository implements MonitoringRepository {
     await this.request(`/monitoring-items/${id}/packages/${packageId}/offers`, { method: "POST", body: JSON.stringify(input) });
     return (await this.get(id))!;
   }
-  async addEvidence(id: string, evidence: EvidenceFile): Promise<MonitoringItem> { void id; void evidence; throw new Error("Evidence memerlukan object storage dan endpoint upload multipart."); }
-  async removeEvidence(id: string, evidenceId: string): Promise<MonitoringItem> { void id; void evidenceId; throw new Error("Evidence memerlukan object storage dan endpoint upload multipart."); }
+  async addEvidence(id: string, evidence: EvidenceFile, file?: File): Promise<MonitoringItem> {
+    if (!file) throw new Error("File bukti tidak tersedia.");
+    const data = new FormData(); data.append("file", file);
+    const response = await fetch(`${this.baseUrl}/monitoring-items/${id}/evidences`, { method: "POST", credentials: "include", body: data });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body?.error?.message ?? "Bukti gagal diunggah.");
+    void evidence;
+    return (await this.get(id))!;
+  }
+  async removeEvidence(id: string, evidenceId: string): Promise<MonitoringItem> {
+    const response = await fetch(`${this.baseUrl}/monitoring-items/${id}/evidences/${evidenceId}`, { method: "DELETE", credentials: "include" });
+    if (!response.ok) { const body = await response.json(); throw new Error(body?.error?.message ?? "Bukti gagal dihapus."); }
+    return (await this.get(id))!;
+  }
   async reset() { return this.list(); }
 }

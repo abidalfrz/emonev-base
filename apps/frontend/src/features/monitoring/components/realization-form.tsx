@@ -2,10 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, FileText, FloppyDisk, PaperPlaneTilt, Trash, UploadSimple, WarningCircle, XCircle } from "@phosphor-icons/react";
-import { useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
+import type { MonitoringChecklist, MonitoringChecklistItem } from "@/features/checklists/domain/types";
+import { checklistApi } from "@/features/checklists/services/checklist-api";
 import { getCompleteness, getCompletenessChecks, getEffectiveSeverity, isCauseRequired, isFollowUpRequired } from "../domain/policy";
 import type { EvidenceFile, MonitoringItem, RealizationDraftRequest } from "../domain/types";
 import { createRealizationSchema, type RealizationFormValues } from "../domain/realization-schema";
@@ -20,6 +23,7 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [assignment, setAssignment] = useState<{ checklist: MonitoringChecklist; item: MonitoringChecklistItem } | null>(null);
   const { saveDraft, transition, addEvidence, removeEvidence } = useMonitoring();
   const { register, getValues, handleSubmit, trigger, control, formState: { errors } } = useForm<RealizationFormValues>({ resolver: zodResolver(createRealizationSchema(item.budget)), defaultValues: { periodicActual: item.periodicActual, cumulativeActual: item.actual, budgetRealization: item.budgetRealization, narrative: item.narrative, cause: item.cause, followUp: item.followUp } });
   const current = useWatch({ control });
@@ -30,6 +34,17 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
   const checks = getCompletenessChecks(previewItem);
   const completeness = getCompleteness(previewItem);
   const errorEntries = Object.entries(errors) as [keyof RealizationFormValues, { message?: string }][];
+  useEffect(() => {
+    let active = true;
+    checklistApi.listForSatker().then((rows) => {
+      if (!active) return;
+      for (const checklist of rows) {
+        const checklistItem = checklist.items.find((entry) => entry.monitoringItemId === item.id);
+        if (checklistItem) { setAssignment({ checklist, item: checklistItem }); return; }
+      }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [item.id]);
 
   const payload = (values: RealizationFormValues, version = item.version): RealizationDraftRequest => ({
     version,
@@ -66,7 +81,7 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
       for (const file of Array.from(files)) {
         const failed = file.size > 10 * 1024 * 1024 || file.name.toLocaleLowerCase("id-ID").includes("gagal");
         const evidence: EvidenceFile = { id: crypto.randomUUID(), name: file.name, size: file.size, type: file.type || "application/octet-stream", status: failed ? "FAILED" : "UPLOADED", error: failed ? "Ukuran melebihi 10 MB atau file ditandai sebagai skenario gagal." : undefined };
-        await addEvidence(item.id, evidence);
+        await addEvidence(item.id, evidence, file);
       }
     } catch (reason) { setOperationError(reason instanceof Error ? reason.message : "Bukti gagal diproses."); }
     finally { setBusy(false); }
@@ -84,7 +99,8 @@ export function RealizationForm({ item }: { item: MonitoringItem }) {
 
     <section className="surface-card p-5 sm:p-6" aria-labelledby="evidence-heading"><h2 id="evidence-heading" className="text-base font-semibold">Bukti dukung</h2><p className="mt-1 text-sm text-muted-foreground">PDF, JPG, atau PNG; maksimal 10 MB.</p><label className="mt-4 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-center hover:border-primary hover:bg-primary-soft"><UploadSimple size={24} className="text-primary" /><span className="mt-2 text-sm font-semibold">Pilih file bukti dukung</span><input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(event) => void upload(event.target.files)} /></label>{item.evidences.length > 0 && <ul className="mt-4 divide-y divide-border">{item.evidences.map((file) => <li key={file.id} className="flex items-center gap-3 py-3"><span className={`grid size-9 place-items-center rounded-lg ${file.status === "UPLOADED" ? "bg-emerald-50 text-success" : "bg-red-50 text-destructive"}`}>{file.status === "UPLOADED" ? <FileText size={18} /> : <XCircle size={18} />}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{file.name}</p><p className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(0)} KB · {file.status === "UPLOADED" ? "Berhasil" : file.error}</p></div><button type="button" onClick={() => void removeEvidence(item.id, file.id)} aria-label={`Hapus ${file.name}`} className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-destructive"><Trash size={18} /></button></li>)}</ul>}</section>
 
-    <section className="surface-card p-5 sm:p-6" aria-labelledby="completeness-heading"><div className="flex items-center justify-between gap-3"><div><h2 id="completeness-heading" className="text-base font-semibold">Checklist kelengkapan</h2><p className="mt-1 text-sm text-muted-foreground">Persyaratan wajib harus lengkap sebelum submit/resubmit.</p></div><strong className="text-xl tabular-nums">{completeness ?? "N/A"}%</strong></div><ul className="mt-5 grid gap-3 md:grid-cols-2">{checks.map((check) => <li key={check.key} className="flex items-start gap-3 rounded-lg border border-border p-3">{check.complete ? <CheckCircle size={20} weight="fill" className="shrink-0 text-success" /> : <WarningCircle size={20} weight="fill" className={check.required ? "shrink-0 text-warning" : "shrink-0 text-muted-foreground"} />}<div><p className="text-sm font-semibold">{check.label}</p><p className="mt-0.5 text-xs text-muted-foreground">{check.required ? "Wajib" : "Opsional"} · {check.complete ? "Lengkap" : "Belum lengkap"}</p>{!check.complete && check.fieldHref && <a href={check.fieldHref} className="mt-1 inline-flex text-xs font-semibold text-primary hover:underline">Lengkapi field</a>}</div></li>)}</ul></section>
+    {assignment && <section className="surface-card p-5 sm:p-6" aria-labelledby="leader-checklist-heading"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><h2 id="leader-checklist-heading" className="text-base font-semibold">Checklist dari Pimpinan</h2><p className="mt-1 text-sm text-muted-foreground">{assignment.checklist.title} · status {assignment.item.readiness === "CONFIRMED" ? "sudah dikonfirmasi" : assignment.item.readiness === "READY_TO_CONFIRM" ? "siap dikonfirmasi" : "data belum lengkap"}</p></div><Link href={`/satker/checklists/${assignment.checklist.id}`} className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft">Buka checklist</Link></div></section>}
+    <section className="surface-card p-5 sm:p-6" aria-labelledby="completeness-heading"><div className="flex items-center justify-between gap-3"><div><h2 id="completeness-heading" className="text-base font-semibold">Kelengkapan data</h2><p className="mt-1 text-sm text-muted-foreground">Validasi otomatis data wajib sebelum submit/resubmit.</p></div><strong className="text-xl tabular-nums">{completeness ?? "N/A"}%</strong></div><ul className="mt-5 grid gap-3 md:grid-cols-2">{checks.map((check) => <li key={check.key} className="flex items-start gap-3 rounded-lg border border-border p-3">{check.complete ? <CheckCircle size={20} weight="fill" className="shrink-0 text-success" /> : <WarningCircle size={20} weight="fill" className={check.required ? "shrink-0 text-warning" : "shrink-0 text-muted-foreground"} />}<div><p className="text-sm font-semibold">{check.label}</p><p className="mt-0.5 text-xs text-muted-foreground">{check.required ? "Wajib" : "Opsional"} · {check.complete ? "Lengkap" : "Belum lengkap"}</p>{!check.complete && check.fieldHref && <a href={check.fieldHref} className="mt-1 inline-flex text-xs font-semibold text-primary hover:underline">Lengkapi field</a>}</div></li>)}</ul></section>
 
     <div className="sticky bottom-3 z-20 flex flex-col-reverse gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-[0_8px_30px_rgb(15_23_42/0.12)] backdrop-blur sm:flex-row sm:justify-end"><button type="button" onClick={() => void save()} disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted disabled:opacity-60"><FloppyDisk size={18} /> Simpan draft</button><button type="submit" onClick={() => void trigger()} disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"><PaperPlaneTilt size={18} weight="bold" /> {busy ? "Memproses..." : item.status === "REVISION_REQUESTED" ? "Resubmit laporan" : "Submit laporan"}</button></div>
   </form>;

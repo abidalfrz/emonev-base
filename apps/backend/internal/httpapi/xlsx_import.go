@@ -34,6 +34,7 @@ func parseAndValidateMasterWorkbook(data []byte, organizations map[string]domain
 	sections := make([]domain.ImportSection, 0, len(required))
 	rows := []domain.ImportRow{}
 	hasErrors := false
+	allSheets := sheets
 	for _, name := range required {
 		owner := domain.RoleSatker
 		if name == "Struktur" || name == "Tolok_Ukur" || name == "Indikator" {
@@ -51,13 +52,7 @@ func parseAndValidateMasterWorkbook(data []byte, organizations map[string]domain
 			sections = append(sections, section)
 			continue
 		}
-		if owner != domain.RoleAdmin {
-			section.TotalRows = len(input)
-			section.ValidRows = len(input)
-			sections = append(sections, section)
-			continue
-		}
-		validated := validateMasterSheet(name, input, organizations, working)
+		validated := validateWorkbookSheet(name, input, allSheets, organizations, working)
 		for _, row := range validated {
 			section.TotalRows++
 			if row.Valid {
@@ -77,7 +72,7 @@ func parseAndValidateMasterWorkbook(data []byte, organizations map[string]domain
 			}
 			rows = append(rows, row)
 		}
-		if section.ErrorRows == 0 {
+		if owner == domain.RoleAdmin && section.ErrorRows == 0 {
 			_, _, _, _ = commitMasterRows(validated, organizations, working)
 		}
 		if section.ErrorRows > 0 {
@@ -89,6 +84,162 @@ func parseAndValidateMasterWorkbook(data []byte, organizations map[string]domain
 		return sections, rows, domain.ErrValidation
 	}
 	return sections, rows, nil
+}
+
+func validateWorkbookSheet(sheet string, input []workbookRow, sheets map[string][]workbookRow, organizations map[string]domain.Organization, masters map[string]domain.MasterRecord) []domain.ImportRow {
+	if sheet == "Struktur" || sheet == "Tolok_Ukur" || sheet == "Indikator" {
+		return validateMasterSheet(sheet, input, organizations, masters)
+	}
+	result := make([]domain.ImportRow, 0, len(input))
+	for _, source := range input {
+		row := domain.ImportRow{RowNumber: source.number, Sheet: sheet, Action: "CREATE", Valid: true, Values: source.values, Errors: []domain.ImportRowError{}}
+		addError := func(field, problem, correction string) {
+			row.Valid = false
+			row.Action = "INVALID"
+			row.Errors = append(row.Errors, domain.ImportRowError{RowNumber: source.number, Sheet: sheet, Field: field, Problem: problem, ExpectedCorrection: correction, Severity: "ERROR"})
+		}
+		for field := range source.formulas {
+			addError(field, "Formula tidak diperbolehkan pada field import", "Ganti formula dengan nilai literal")
+		}
+		if source.values["_record_id"] != "" {
+			row.Action = "UPDATE"
+			if _, err := strconv.Atoi(source.values["_row_version"]); err != nil {
+				addError("_row_version", "Versi record tidak valid", "Unduh snapshot terbaru dan jangan mengubah metadata sistem")
+			}
+		}
+		require := func(fields ...string) { requiredFields(source.values, addError, fields...) }
+		activeOrg := func(code string) {
+			org := organizationByCode(organizations, code)
+			if org == nil || org.Status != "ACTIVE" {
+				addError("organization_code", "OPD aktif tidak ditemukan", "Gunakan organization_code dari sheet Referensi")
+			}
+		}
+		switch sheet {
+		case "Target":
+			require("organization_code", "indicator_code", "fiscal_year", "target_horizon", "dimension", "value", "status")
+			activeOrg(source.values["organization_code"])
+			if !oneOf(source.values["target_horizon"], "ANNUAL", "PERIOD") {
+				addError("target_horizon", "Horizon target tidak valid", "Gunakan ANNUAL atau PERIOD")
+			}
+			if source.values["target_horizon"] == "PERIOD" {
+				require("period_code", "value_type")
+			}
+			if !oneOf(source.values["dimension"], "PERFORMANCE", "FINANCIAL") {
+				addError("dimension", "Dimension tidak valid", "Gunakan PERFORMANCE atau FINANCIAL")
+			}
+		case "Pagu":
+			require("organization_code", "subactivity_code", "fiscal_year", "effective_at", "amount_idr", "reason")
+			activeOrg(source.values["organization_code"])
+			if _, err := parseNonNegativeInt(source.values["amount_idr"]); err != nil {
+				addError("amount_idr", "Pagu tidak valid", "Gunakan angka lebih besar atau sama dengan nol")
+			}
+		case "Checklist":
+			require("checklist_code", "title", "organization_code", "fiscal_year", "period_code", "due_at", "status")
+			activeOrg(source.values["organization_code"])
+			if source.values["status"] != "DRAFT" {
+				addError("status", "Checklist hasil import harus Draft", "Gunakan DRAFT; publikasi dilakukan Pimpinan di website")
+			}
+		case "Checklist_Item":
+			require("checklist_code", "activity_code", "subactivity_code", "indicator_code")
+			checklistRow := rowByValue(sheets["Checklist"], "checklist_code", source.values["checklist_code"])
+			if checklistRow == nil {
+				addError("checklist_code", "Checklist tidak ditemukan", "Gunakan kode pada sheet Checklist")
+			} else if org := organizationByCode(organizations, checklistRow.values["organization_code"]); org != nil {
+				activity := masterByCodeForOrg(masters, "ACTIVITY", org.ID, source.values["activity_code"])
+				subactivity := masterByCodeForOrg(masters, "SUBACTIVITY", org.ID, source.values["subactivity_code"])
+				indicator := masterByCodeForOrg(masters, "INDICATOR", org.ID, source.values["indicator_code"])
+				if activity == nil || subactivity == nil || subactivity.ParentID != activity.ID {
+					addError("subactivity_code", "Kegiatan/Subkegiatan tidak sesuai scope Checklist", "Gunakan hierarki aktif milik OPD Checklist")
+				}
+				if indicator == nil {
+					addError("indicator_code", "Indikator tidak ditemukan pada OPD Checklist", "Gunakan kode indikator aktif milik OPD")
+				}
+			}
+			if boolValue(source.values["require_financial"]) && source.values["financial_indicator_code"] == "" {
+				addError("financial_indicator_code", "Indikator keuangan wajib untuk persyaratan finansial", "Isi kode indikator FINANCIAL pada Subkegiatan yang sama")
+			} else if boolValue(source.values["require_financial"]) && checklistRow != nil {
+				if org := organizationByCode(organizations, checklistRow.values["organization_code"]); org != nil {
+					if indicator := masterByCodeForOrg(masters, "INDICATOR", org.ID, source.values["financial_indicator_code"]); indicator == nil || indicator.Dimension != "FINANCIAL" {
+						addError("financial_indicator_code", "Indikator keuangan tidak valid", "Gunakan indikator berdimensi FINANCIAL pada OPD yang sama")
+					}
+				}
+			}
+		case "Paket":
+			require("package_code", "package_name", "subactivity_code", "hps_idr", "status")
+			if source.values["checklist_item_code"] == "" && source.values["checklist_item_id"] == "" {
+				addError("checklist_item_code", "Referensi Checklist Item kosong", "Isi checklist_code dan checklist_item_code dari sheet Checklist_Item")
+			} else if source.values["checklist_item_code"] != "" && !rowExists(sheets["Checklist_Item"], "checklist_item_code", source.values["checklist_item_code"]) {
+				addError("checklist_item_code", "Checklist Item tidak ditemukan", "Gunakan kode pada sheet Checklist_Item")
+			}
+			if _, err := parseNonNegativeInt(source.values["hps_idr"]); err != nil {
+				addError("hps_idr", "HPS tidak valid", "Gunakan angka lebih besar atau sama dengan nol")
+			}
+		case "Penawaran":
+			require("package_code", "offer_code", "vendor_name", "amount_idr", "status")
+			if !rowExists(sheets["Paket"], "package_code", source.values["package_code"]) {
+				addError("package_code", "Paket tidak ditemukan", "Gunakan kode pada sheet Paket")
+			}
+			if _, err := parseNonNegativeInt(source.values["amount_idr"]); err != nil {
+				addError("amount_idr", "Nilai penawaran tidak valid", "Gunakan angka lebih besar atau sama dengan nol")
+			}
+		case "Realisasi":
+			require("indicator_code", "period_code", "dimension", "actual_value", "status")
+			if source.values["checklist_item_code"] == "" && source.values["checklist_item_id"] == "" {
+				addError("checklist_item_code", "Referensi Checklist Item kosong", "Isi checklist_code dan checklist_item_code dari sheet Checklist_Item")
+			} else if source.values["checklist_item_code"] != "" && !rowExists(sheets["Checklist_Item"], "checklist_item_code", source.values["checklist_item_code"]) {
+				addError("checklist_item_code", "Checklist Item tidak ditemukan", "Gunakan kode pada sheet Checklist_Item")
+			}
+			if !oneOf(source.values["dimension"], "PERFORMANCE", "FINANCIAL") {
+				addError("dimension", "Dimension tidak valid", "Gunakan PERFORMANCE atau FINANCIAL")
+			}
+			if source.values["status"] != "DRAFT" {
+				addError("status", "Realisasi hasil import harus Draft", "Gunakan DRAFT")
+			}
+			if source.values["dimension"] == "FINANCIAL" {
+				if _, err := parseNonNegativeInt(source.values["actual_value"]); err != nil {
+					addError("actual_value", "Realisasi keuangan tidak valid", "Gunakan angka lebih besar atau sama dengan nol")
+				}
+			}
+		case "Evidence_Meta":
+			require("target_type", "target_code", "document_type", "file_name", "upload_status")
+			if source.values["upload_status"] != "PENDING_UPLOAD" {
+				addError("upload_status", "Status evidence tidak valid", "Gunakan PENDING_UPLOAD; file diunggah melalui website")
+			}
+			if !rowExists(sheets["Paket"], "package_code", source.values["target_code"]) && !rowExists(sheets["Realisasi"], "realization_code", source.values["target_code"]) {
+				addError("target_code", "Target Evidence tidak ditemukan", "Gunakan package_code atau realization_code pada workbook")
+			}
+		}
+		result = append(result, row)
+	}
+	return result
+}
+
+func rowExists(rows []workbookRow, field, value string) bool {
+	for _, row := range rows {
+		if strings.EqualFold(row.values[field], value) {
+			return true
+		}
+	}
+	return false
+}
+
+func rowByValue(rows []workbookRow, field, value string) *workbookRow {
+	for index := range rows {
+		if strings.EqualFold(rows[index].values[field], value) {
+			return &rows[index]
+		}
+	}
+	return nil
+}
+
+func boolValue(value string) bool { return strings.EqualFold(value, "true") || value == "1" }
+
+func parseNonNegativeInt(value string) (int64, error) {
+	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("angka tidak valid")
+	}
+	return n, nil
 }
 
 func validateMasterSheet(sheet string, input []workbookRow, organizations map[string]domain.Organization, masters map[string]domain.MasterRecord) []domain.ImportRow {
@@ -166,7 +317,14 @@ func validateMasterSheet(sheet string, input []workbookRow, organizations map[st
 			existing := masterByKey(masters, kind, orgID, parentID, code)
 			row.Action = previewAction(existing, source.values["_record_id"], source.values["_row_version"], name, status, source.values)
 			if strings.HasPrefix(row.Action, "ERROR:") {
-				addError("_record_id", strings.TrimPrefix(row.Action, "ERROR:"), "Unduh template terbaru dan jangan mengubah metadata record")
+				problem := strings.TrimPrefix(row.Action, "ERROR:")
+				field := "_record_id"
+				correction := "Unduh template terbaru dan jangan mengubah metadata record"
+				if problem == "Versi record telah berubah" {
+					field = "_row_version"
+					correction = "Data berubah setelah workbook diunduh. Unduh snapshot terbaru"
+				}
+				addError(field, problem, correction)
 				row.Action = "INVALID"
 			}
 		}

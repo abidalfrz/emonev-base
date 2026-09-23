@@ -84,7 +84,10 @@ function selectPlanningState(state: {
 }
 
 export function PlanningProvider({ children }: { children: ReactNode }) {
-  const repository = useMemo(() => createAdminRepository(), []);
+  const repository = useMemo(
+    () => createAdminRepository({ includeImports: false }),
+    [],
+  );
   const [state, setState] = useState<PlanningState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -1484,7 +1484,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Mendapatkan riwayat job import terbaru. */
+        get: operations["listImportJobs"];
         put?: never;
         /** Upload dan validasi file import tanpa langsung mengubah master data. */
         post: operations["uploadImport"];
@@ -1586,7 +1587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Mengunduh workbook terpadu Excel-first berisi seluruh data aktif. */
+        /** Mengunduh snapshot workbook Excel-first berisi seluruh data aktif. */
         get: operations["downloadFullImportTemplate"];
         put?: never;
         post?: never;
@@ -1630,6 +1631,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pimpinan/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Melihat antrean dan histori import yang menjadi tanggung jawab Pimpinan. */
+        get: operations["listPlanningImportApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/satker/imports/{importId}/approve": {
         parameters: {
             query?: never;
@@ -1641,6 +1659,23 @@ export interface paths {
         put?: never;
         /** Menerima data operasional hasil import sebagai Draft. */
         post: operations["acceptOperationalImportSections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/satker/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Melihat antrean dan histori import untuk scope OPD Satker. */
+        get: operations["listOperationalImportApprovals"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1680,6 +1715,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pimpinan/checklists/{checklistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checklistId: components["parameters"]["ChecklistId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMonitoringChecklist"];
+        put: operations["updateMonitoringChecklistDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pimpinan/checklists/{checklistId}/publish": {
         parameters: {
             query?: never;
@@ -1690,6 +1743,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["publishMonitoringChecklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/satker/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssignedMonitoringChecklists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/satker/checklists/{checklistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssignedMonitoringChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/satker/checklists/{checklistId}/items/{checklistItemId}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setChecklistItemConfirmation"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1707,6 +1808,38 @@ export interface paths {
         put?: never;
         post: operations["createProcurementPackage"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monitoring-items/{monitoringItemId}/evidences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadMonitoringEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monitoring-items/{monitoringItemId}/evidences/{evidenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteMonitoringEvidence"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2417,6 +2550,86 @@ export interface components {
             data: components["schemas"]["Realization"];
             meta: components["schemas"]["RequestMeta"];
         };
+        /** @enum {string} */
+        ChecklistStatus: "DRAFT" | "PUBLISHED";
+        /** @enum {string} */
+        ChecklistProgressStatus: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETE";
+        /** @enum {string} */
+        ChecklistItemReadiness: "BLOCKED" | "READY_TO_CONFIRM" | "CONFIRMED";
+        ChecklistConfirmation: {
+            checklistId: components["schemas"]["Uuid"];
+            checklistItemId: components["schemas"]["Uuid"];
+            monitoringItemId: components["schemas"]["Uuid"];
+            organizationId: components["schemas"]["Uuid"];
+            confirmed: boolean;
+            confirmedBy: components["schemas"]["Uuid"];
+            /** Format: date-time */
+            confirmedAt: string;
+            operationalVersion: number;
+            version: number;
+        };
+        ChecklistItemWrite: {
+            /** Format: uuid */
+            id?: string | null;
+            code?: string;
+            monitoringItemId: components["schemas"]["Uuid"];
+            activityCode?: string;
+            subactivityCode?: string;
+            indicatorCode?: string;
+            financialIndicatorCode?: string | null;
+            required: boolean;
+            requirePerformance: boolean;
+            requireFinancial: boolean;
+            requireHps: boolean;
+            requireOffers: boolean;
+            requireEvidence: boolean;
+        };
+        ChecklistItem: components["schemas"]["ChecklistItemWrite"] & {
+            id: components["schemas"]["Uuid"];
+            readiness: components["schemas"]["ChecklistItemReadiness"];
+            unmetRequirements: string[];
+            /** @description Status pengiriman Monitoring Item yang terhubung; null bila referensinya tidak ditemukan. */
+            submissionStatus?: components["schemas"]["SubmissionStatus"] | null;
+            confirmation?: components["schemas"]["ChecklistConfirmation"] | null;
+        };
+        ChecklistWriteRequest: {
+            version?: number;
+            code: string;
+            title: string;
+            organizationId: components["schemas"]["Uuid"];
+            fiscalYearId: components["schemas"]["Uuid"];
+            periodId: components["schemas"]["Uuid"];
+            /** Format: date-time */
+            dueAt: string;
+            items: components["schemas"]["ChecklistItemWrite"][];
+        };
+        Checklist: {
+            id: components["schemas"]["Uuid"];
+            code: string;
+            title: string;
+            organizationId: components["schemas"]["Uuid"];
+            fiscalYearId: components["schemas"]["Uuid"];
+            periodId: components["schemas"]["Uuid"];
+            /** Format: date-time */
+            dueAt: string;
+            status: components["schemas"]["ChecklistStatus"];
+            items: components["schemas"]["ChecklistItem"][];
+            version: number;
+            completedItems: number;
+            totalItems: number;
+            progressStatus: components["schemas"]["ChecklistProgressStatus"];
+            isOverdue: boolean;
+        };
+        ChecklistConfirmationRequest: {
+            confirmed: boolean;
+            version: number;
+        };
+        ChecklistResponse: {
+            data: components["schemas"]["Checklist"];
+        };
+        ChecklistListResponse: {
+            data: components["schemas"]["Checklist"][];
+        };
         MonitoringItemSummary: {
             id: components["schemas"]["Uuid"];
             organization: components["schemas"]["OrganizationBrief"];
@@ -2461,6 +2674,29 @@ export interface components {
         MonitoringItemListResponse: {
             data: components["schemas"]["MonitoringItemSummary"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        /** @description Representasi runtime Monitoring Item yang dipakai workspace Satker dan antrean review Pimpinan. */
+        MonitoringRuntimeEnvelope: {
+            item: {
+                [key: string]: unknown;
+            };
+            target?: components["schemas"]["Target"] | null;
+            worklistState?: string;
+            /** Format: int64 */
+            remainingBudget: number;
+            organizationName: string;
+            organizationCode: string;
+            submittedBy: string;
+            /** @description Kosong bila Monitoring Item belum pernah dikirim. */
+            submittedAt: string;
+        };
+        MonitoringRuntimeResponse: {
+            data: components["schemas"]["MonitoringRuntimeEnvelope"];
+            meta: components["schemas"]["RequestMeta"];
+        };
+        MonitoringRuntimeListResponse: {
+            data: components["schemas"]["MonitoringRuntimeEnvelope"][];
+            meta: components["schemas"]["RequestMeta"];
         };
         Submission: {
             id: components["schemas"]["Uuid"];
@@ -2642,6 +2878,9 @@ export interface components {
             previewVersion: string;
             sections?: components["schemas"]["ImportSection"][];
             rows?: components["schemas"]["ImportPreviewRow"][];
+            approvals?: {
+                [key: string]: "PENDING" | "COMPLETED";
+            };
             createdBy: components["schemas"]["Uuid"];
             /** Format: date-time */
             createdAt: string;
@@ -2649,6 +2888,10 @@ export interface components {
         ImportJobResponse: {
             data: components["schemas"]["ImportJob"];
             meta: components["schemas"]["RequestMeta"];
+        };
+        ImportJobListResponse: {
+            data: components["schemas"]["ImportJob"][];
+            meta: components["schemas"]["PageMeta"];
         };
         ImportRowError: {
             rowNumber: number;
@@ -2658,6 +2901,8 @@ export interface components {
         };
         ImportSection: {
             name: string;
+            ownerRole: components["schemas"]["Role"];
+            organizationCode?: string | null;
             status: string;
             totalRows: number;
             validRows: number;
@@ -2667,6 +2912,9 @@ export interface components {
             updatedRows?: number;
             unchangedRows?: number;
             errors?: components["schemas"]["ImportRowError"][];
+        };
+        ImportApprovalRequest: {
+            previewVersion: string;
         };
         ImportPreviewRow: {
             rowNumber: number;
@@ -2845,6 +3093,7 @@ export interface components {
         TargetId: components["schemas"]["Uuid"];
         BudgetId: components["schemas"]["Uuid"];
         MonitoringItemId: components["schemas"]["Uuid"];
+        ChecklistId: components["schemas"]["Uuid"];
         SubmissionId: components["schemas"]["Uuid"];
         ReportId: components["schemas"]["Uuid"];
         ImportId: components["schemas"]["Uuid"];
@@ -5094,7 +5343,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MonitoringItemListResponse"];
+                    "application/json": components["schemas"]["MonitoringRuntimeListResponse"];
                 };
             };
             403: components["responses"]["Forbidden"];
@@ -5117,7 +5366,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MonitoringItemResponse"];
+                    "application/json": components["schemas"]["MonitoringRuntimeResponse"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -5663,6 +5912,31 @@ export interface operations {
             };
         };
     };
+    listImportJobs: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                pageSize?: components["parameters"]["PageSize"];
+                search?: components["parameters"]["Search"];
+                status?: "UPLOADED" | "VALIDATING" | "READY_FOR_PREVIEW" | "AWAITING_APPROVAL" | "IMPORTING" | "COMPLETED" | "FAILED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat import terurut dari yang terbaru. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobListResponse"];
+                };
+            };
+        };
+    };
     uploadImport: {
         parameters: {
             query?: never;
@@ -5760,7 +6034,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Import commit job diterima. */
+            /** @description Master data Admin telah dikomit; job dapat tetap AWAITING_APPROVAL selama menunggu pengisian Satker dan Pimpinan. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -5834,7 +6108,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workbook XLSX dengan stable ID dan optimistic version. */
+            /** @description Workbook XLSX yang dibuat saat request dengan stable ID dan optimistic version terbaru. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5879,14 +6153,40 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportApprovalRequest"];
+            };
+        };
         responses: {
-            /** @description Bagian milik Pimpinan disetujui. */
+            /** @description Target, Pagu, Checklist, dan Monitoring Item telah diproses. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ImportJobResponse"];
+                };
+            };
+        };
+    };
+    listPlanningImportApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar import Pimpinan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobListResponse"];
+                };
             };
         };
     };
@@ -5904,14 +6204,40 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportApprovalRequest"];
+            };
+        };
         responses: {
-            /** @description Bagian operasional diterima sebagai Draft. */
+            /** @description Paket, Penawaran, Realisasi, dan metadata Evidence untuk scope OPD telah diproses sebagai Draft. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ImportJobResponse"];
+                };
+            };
+        };
+    };
+    listOperationalImportApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar import Satker sesuai scope organisasi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJobListResponse"];
+                };
             };
         };
     };
@@ -5942,12 +6268,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Daftar checklist monitoring. */
+            /** @description Daftar checklist monitoring beserta progres Satker. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ChecklistListResponse"];
+                };
             };
         };
     };
@@ -5965,9 +6293,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ChecklistWriteRequest"];
             };
         };
         responses: {
@@ -5976,7 +6302,60 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
+            };
+        };
+    };
+    getMonitoringChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checklistId: components["parameters"]["ChecklistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail checklist dan progres Satker. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
+            };
+        };
+    };
+    updateMonitoringChecklistDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                checklistId: components["parameters"]["ChecklistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft checklist diperbarui. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
             };
         };
     };
@@ -5990,18 +6369,92 @@ export interface operations {
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
-                checklistId: components["schemas"]["Uuid"];
+                checklistId: components["parameters"]["ChecklistId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Checklist dipublikasikan. */
+            /** @description Checklist dipublikasikan dan tersedia pada worklist Satker. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
+            };
+        };
+    };
+    listAssignedMonitoringChecklists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checklist terbit dalam Organization Scope Satker. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistListResponse"];
+                };
+            };
+        };
+    };
+    getAssignedMonitoringChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checklistId: components["parameters"]["ChecklistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail checklist terbit beserta kesiapan butir. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
+            };
+        };
+    };
+    setChecklistItemConfirmation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                checklistId: components["parameters"]["ChecklistId"];
+                checklistItemId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description Konfirmasi diperbarui dan progres dihitung ulang. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
             };
         };
     };
@@ -6047,6 +6500,60 @@ export interface operations {
         responses: {
             /** @description Paket dan HPS tersimpan. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    uploadMonitoringEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                monitoringItemId: components["parameters"]["MonitoringItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Evidence tersimpan. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteMonitoringEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token untuk mutation berbasis session cookie. */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                monitoringItemId: components["parameters"]["MonitoringItemId"];
+                evidenceId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evidence dihapus. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

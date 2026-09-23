@@ -155,7 +155,7 @@ export function ReviewQueueView({
                     <div><dt className="text-xs text-muted-foreground">Evidence</dt><dd className="mt-1 font-semibold">{item.evidences.length ? `${item.evidences.length} file` : "Tidak tersedia"}</dd></div>
                   </dl>
                   <p className="mt-3 text-xs text-muted-foreground">Dikirim {item.submittedBy} · {formatDateTime(item.submittedAt)}</p>
-                  <Link href={`/pimpinan/review/${item.code}`} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-hover">Evaluasi <ArrowRight size={18} aria-hidden="true" /></Link>
+                  <Link href={`/pimpinan/review/${item.id}`} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-hover">Evaluasi <ArrowRight size={18} aria-hidden="true" /></Link>
                 </article>
               );
             })}
@@ -169,7 +169,7 @@ export function ReviewQueueView({
                   const deviation = getDeviation(item);
                   return (
                     <tr key={item.id} className="align-top hover:bg-slate-50">
-                      <td className="px-5 py-4"><Link href={`/pimpinan/review/${item.code}`} className="inline-flex min-h-11 max-w-[260px] items-center font-semibold hover:text-primary">{item.activity}</Link><p className="mt-1 text-xs text-muted-foreground">{item.code} · Revisi {item.revisionNumber}</p></td>
+                      <td className="px-5 py-4"><Link href={`/pimpinan/review/${item.id}`} className="inline-flex min-h-11 max-w-[260px] items-center font-semibold hover:text-primary">{item.activity}</Link><p className="mt-1 text-xs text-muted-foreground">{item.code} · Revisi {item.revisionNumber}</p></td>
                       <td className="px-4 py-4 text-sm">{item.organization}<p className="mt-1 max-w-44 truncate text-xs text-muted-foreground">{item.program}</p></td>
                       <td className="px-4 py-4 text-xs"><span className="font-medium text-foreground">{item.submittedBy}</span><p className="mt-1 text-muted-foreground">{formatDateTime(item.submittedAt)}</p></td>
                       <td className="tabular-nums px-4 py-4 text-sm"><span className="font-semibold">{formatPercentage(item.target)}</span><span className="mx-1 text-slate-300">/</span>{formatPercentage(item.actual)}</td>
@@ -177,7 +177,7 @@ export function ReviewQueueView({
                       <td className="px-4 py-4"><span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", item.completeness === 100 ? "bg-green-50 text-success" : "bg-amber-50 text-warning")}>{item.completeness === 100 ? <CheckCircle size={15} aria-hidden="true" /> : <WarningCircle size={15} aria-hidden="true" />}{item.completeness}%</span></td>
                       <td className="px-4 py-4">{item.evidences.length ? <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success"><CheckCircle size={16} aria-hidden="true" />{item.evidences.length} file</span> : <span className="inline-flex items-center gap-1.5 text-xs font-medium text-destructive"><FileX size={16} aria-hidden="true" />Tidak tersedia</span>}</td>
                       <td className="px-4 py-4"><StatusBadge status={item.status} /></td>
-                      <td className="px-4 py-4 text-right"><Link href={`/pimpinan/review/${item.code}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary-soft">Evaluasi <ArrowRight size={16} aria-hidden="true" /></Link></td>
+                      <td className="px-4 py-4 text-right"><Link href={`/pimpinan/review/${item.id}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary-soft">Evaluasi <ArrowRight size={16} aria-hidden="true" /></Link></td>
                     </tr>
                   );
                 })}

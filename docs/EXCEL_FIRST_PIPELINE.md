@@ -10,15 +10,32 @@
 
 ## Kontrak workbook
 
-Template resmi berada di `outputs/e-monev-implementation/e-monev-import-template.xlsx` dan memuat sheet:
+Template resmi diunduh melalui API sebagai snapshot data aktif. File
+`outputs/e-monev-implementation/e-monev-import-template.xlsx` hanya menjadi dasar
+tata letak, style, dan validasi workbook. Snapshot memuat sheet:
 
 1. `Info` dan `Ringkasan` untuk petunjuk serta kontrol total.
 2. `Struktur`, `Tolok_Ukur`, `Indikator`, `Target`, dan `Pagu` untuk baseline perencanaan.
 3. `Checklist` dan `Checklist_Item` untuk penugasan monitoring.
 4. `Paket`, `Penawaran`, `Realisasi`, dan `Evidence_Meta` untuk isian operasional Satker.
+
+Checklist yang disetujui Pimpinan diterbitkan untuk tepat satu OPD dan setiap
+`Checklist_Item` ditautkan ke Monitoring Item pada tahun/periode yang sama. Satker
+mengonfirmasi butir setelah seluruh persyaratan terpilih tervalidasi; perubahan data
+operasional membatalkan konfirmasi agar tidak ada centang yang terlepas dari bukti.
 5. `Referensi` dan `Validasi` untuk kode referensi, aturan, dan hasil pemeriksaan.
 
-Kode pada setiap sheet adalah business key. Importer wajib melakukan upsert secara idempoten berdasarkan scope organisasi, tahun, dan kode; baris berulang tidak boleh membuat entitas ganda. File hanya boleh dikonfirmasi jika tidak mempunyai blocking error. Warning harus tetap ditampilkan per baris.
+Kode pada setiap sheet adalah business key. `Checklist_Item` memakai
+`checklist_item_code`; `Paket` dan `Realisasi` mereferensikannya bersama
+`checklist_code`, sehingga pengguna tidak perlu mengetahui UUID internal. Importer
+wajib melakukan upsert secara idempoten berdasarkan scope organisasi, tahun, dan
+kode; baris berulang tidak boleh membuat entitas ganda. File hanya boleh
+dikonfirmasi jika tidak mempunyai blocking error. Warning harus tetap ditampilkan
+per baris.
+
+Kolom `_record_id` dan `_row_version` diisi oleh backend saat download. Workbook
+yang diunggah setelah versi record berubah wajib ditolak dan pengguna harus
+mengunduh snapshot baru.
 
 ## Tahap impor
 
@@ -26,8 +43,11 @@ Kode pada setiap sheet adalah business key. Importer wajib melakukan upsert seca
 2. Admin mengunggah workbook ke `POST /api/v1/admin/imports` sebagai `FULL_WORKBOOK`.
 3. Sistem mem-parsing seluruh sheet, memvalidasi referensi silang, duplikasi, tipe data, formula, dan keseimbangan Pagu, lalu menyimpan staging/preview.
 4. Admin melihat section, owner role, error, dan warning. Data produksi belum berubah.
-5. Admin mengonfirmasi bagian struktur. Pimpinan dan Satker menyetujui bagian yang menjadi kewenangannya melalui endpoint approval.
-6. Commit final berjalan dalam satu transaksi, membuat version/audit event, dan tidak menimpa histori.
+5. Admin mengonfirmasi bagian struktur; Program hingga Indikator langsung dikomit ke Master Data.
+6. Pimpinan membuka antrean `/pimpinan/imports` dan menyetujui bagian perencanaan. Sistem meng-upsert Target dan versi Pagu, lalu membuat Checklist Draft, Checklist Item, serta Monitoring Item.
+7. Setiap Satker yang tercakup membuka `/satker/imports` dan menerima bagian OPD-nya. Sistem meng-upsert Paket/HPS, Penawaran, Realisasi Draft, serta metadata Evidence dengan status `PENDING_UPLOAD`.
+8. Job menjadi `COMPLETED` hanya setelah seluruh scope Satker yang ditugaskan selesai. Setiap commit berjalan transaksional, membuat audit event, dan tidak menimpa histori.
+9. Pimpinan menerbitkan Checklist; Satker melengkapi file Evidence bila diwajibkan, mengonfirmasi setiap butir, lalu mengirim Submission. Pimpinan memulai review dan memverifikasi sampai status `VERIFIED`.
 
 ## Invariant transaksi
 

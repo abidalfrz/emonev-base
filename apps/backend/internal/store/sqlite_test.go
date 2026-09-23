@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/emonev/emonev-base/apps/backend/internal/domain"
 )
 
 func TestSQLitePersistsStateAndSession(t *testing.T) {
@@ -37,5 +39,52 @@ func TestSQLitePersistsStateAndSession(t *testing.T) {
 	}
 	if session, ok := second.ResolveSession("secret-token"); !ok || session.UserID != user.ID {
 		t.Fatal("session did not survive restart")
+	}
+}
+
+func TestSQLiteRestoresAndPersistsLegacyImportApprovals(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "emonev.db")
+	first, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.WithLock(func() {
+		first.Imports["legacy-import"] = domain.ImportJob{
+			ID:             "legacy-import",
+			FileName:       "legacy.xlsx",
+			Status:         "AWAITING_APPROVAL",
+			PreviewVersion: "preview-legacy",
+			Sections: []domain.ImportSection{
+				{Name: "Struktur", OwnerRole: domain.RoleAdmin, Status: "COMPLETED"},
+				{Name: "Target", OwnerRole: domain.RolePimpinan, Status: "AWAITING_APPROVAL"},
+				{Name: "Paket", OwnerRole: domain.RoleSatker, Status: "AWAITING_APPROVAL"},
+			},
+			Approvals: nil,
+		}
+	})
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := second.Imports["legacy-import"]
+	if job.Approvals["ADMIN"] != "COMPLETED" || job.Approvals["PIMPINAN"] != "PENDING" {
+		t.Fatalf("approval lama tidak dipulihkan: %#v", job.Approvals)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	third, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer third.Close()
+	job = third.Imports["legacy-import"]
+	if job.Approvals["ADMIN"] != "COMPLETED" || job.Approvals["PIMPINAN"] != "PENDING" {
+		t.Fatalf("approval hasil pemulihan tidak persisten: %#v", job.Approvals)
 	}
 }

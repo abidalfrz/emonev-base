@@ -93,11 +93,20 @@ layout shift.
 Prioritaskan monitoring item, pengisian realisasi, bukti, kelengkapan, submit,
 revisi, dan riwayat submission.
 
+Checklist yang diterbitkan Pimpinan ditampilkan pada `Checklist Saya` sesuai scope
+OPD. UI membedakan status data otomatis (`Belum lengkap`/`Siap dikonfirmasi`) dari
+konfirmasi eksplisit Satker. Setiap blocker menyediakan tautan ke field atau form
+Monitoring Item terkait; perubahan data membatalkan konfirmasi lama.
+
 ### Pimpinan
 
 Prioritaskan overview lintas organization, pengelolaan target/pagu/threshold,
 antrean review, deviasi, kelengkapan, evidence, permintaan revisi, verifikasi,
 dan laporan resmi.
+
+Pimpinan mengelola definisi checklist per satu OPD dan memantau progresnya. Checklist
+yang sudah diterbitkan read-only; koreksi dibuat sebagai Draft baru agar penugasan
+yang telah diterima Satker tetap dapat diaudit.
 
 Form tambah Target berlaku untuk Dimension Kinerja dan Keuangan dengan
 dependent selection `OPD → Kegiatan → Dimension → Indikator`. Pilihan anak

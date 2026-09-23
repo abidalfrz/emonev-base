@@ -67,6 +67,8 @@ Kapabilitas utama:
 - Melihat catatan revision.
 - Melihat dashboard/laporan scope sendiri.
 - Mengunduh report yang diizinkan.
+- Melihat checklist monitoring yang diterbitkan untuk Organization Scope sendiri.
+- Mengonfirmasi butir checklist setelah persyaratan data lolos validasi sistem.
 
 ### PIMPINAN
 
@@ -81,6 +83,7 @@ Kapabilitas utama:
 - Verify sebagai keputusan final.
 - Re-open Submission Verified.
 - Membuat dan melihat Official Report.
+- Membuat, mengubah Draft, menerbitkan, dan memantau progres checklist monitoring per OPD.
 
 ### ADMIN
 
@@ -201,6 +204,10 @@ severity_threshold.manage
 
 ```text
 monitoring_item.read
+checklist.read_assigned
+checklist.confirm
+checklist.manage
+checklist.publish
 realization.read
 realization.save_draft
 submission.submit

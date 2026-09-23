@@ -11,6 +11,7 @@ export const PIMPINAN_SCOPE_IDS = [
 ] as const;
 
 export function isInPimpinanScope(item: ReviewItem) {
+  if (typeof item.inPimpinanScope === "boolean") return item.inPimpinanScope;
   return (PIMPINAN_SCOPE_IDS as readonly string[]).includes(item.organizationId);
 }
 

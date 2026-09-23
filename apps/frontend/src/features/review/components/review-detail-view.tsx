@@ -31,7 +31,7 @@ export function ReviewDetailView({ id, scenario }: { id: string; scenario?: stri
   const execute = async (action: ReviewAction, input: { reason?: string; note?: string; confirmation?: boolean } = {}) => {
     setPending(true); setActionError(null); setSuccess("");
     try {
-      await transition(item.id, action, { ...input, expectedVersion: scenario === "stale" ? Math.max(0, item.version - 1) : item.version });
+      await transition(item.submissionId, action, { ...input, expectedVersion: scenario === "stale" ? Math.max(0, item.version - 1) : item.version });
       setDialogAction(null); setSuccess(`${actionLabels[action]} berhasil. Dashboard, antrean, dan timeline telah diperbarui.`);
     } catch (reason) { setActionError(reason instanceof Error ? reason.message : "Aksi tidak dapat diproses."); }
     finally { setPending(false); }

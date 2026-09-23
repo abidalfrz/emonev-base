@@ -83,6 +83,7 @@ export interface MonitoringItem {
   cause: string;
   followUp: string;
   evidences: EvidenceFile[];
+  operationalVersion?: number;
   revisionNumber: number;
   revisionReason?: string;
   verifiedBy?: string;

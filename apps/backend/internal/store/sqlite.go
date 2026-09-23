@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/emonev/emonev-base/apps/backend/internal/domain"
 	_ "modernc.org/sqlite"
 )
 
@@ -47,6 +48,7 @@ func OpenSQLite(path string) (*Memory, error) {
 	}
 
 	memory := NewMemory()
+	needsPersist := false
 	var payload string
 	err = db.QueryRow(`SELECT payload FROM runtime_state WHERE id = 1`).Scan(&payload)
 	if err == nil {
@@ -61,15 +63,49 @@ func OpenSQLite(path string) (*Memory, error) {
 		if state.MasterRecords != nil {
 			memory.MasterRecords = state.MasterRecords
 		}
-		memory.Budgets, memory.Monitoring, memory.Checklists, memory.Imports = state.Budgets, state.Monitoring, state.Checklists, state.Imports
+		memory.Budgets, memory.Targets, memory.Monitoring, memory.Checklists, memory.Imports = state.Budgets, state.Targets, state.Monitoring, state.Checklists, state.Imports
 		memory.Previews, memory.Audit, memory.Users, memory.Sessions = state.Previews, state.Audit, state.Users, state.Sessions
+		if state.ChecklistConfirmations != nil {
+			memory.ChecklistConfirmations = state.ChecklistConfirmations
+		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		_ = db.Close()
 		return nil, fmt.Errorf("baca state sqlite: %w", err)
 	}
+	if errors.Is(err, sql.ErrNoRows) {
+		needsPersist = true
+	}
+	if memory.ChecklistConfirmations == nil {
+		memory.ChecklistConfirmations = map[string]domain.ChecklistConfirmation{}
+	}
+	if memory.Targets == nil {
+		memory.Targets = map[string]domain.Target{}
+	}
+	for key, user := range memory.Users {
+		if len(user.OrganizationScopeIDs) == 0 {
+			if user.Role == domain.RoleSatker {
+				user.OrganizationScopeIDs = []string{"org-health"}
+			} else {
+				user.OrganizationScopeIDs = []string{"org-root"}
+			}
+			memory.Users[key] = user
+		}
+	}
+	for key, item := range memory.Monitoring {
+		if item.OperationalVersion < 1 {
+			item.OperationalVersion = 1
+			memory.Monitoring[key] = item
+		}
+	}
+	for key, job := range memory.Imports {
+		if NormalizeLegacyImportApprovals(&job, memory.Organizations, memory.Checklists) {
+			memory.Imports[key] = job
+			needsPersist = true
+		}
+	}
 	memory.persist = func(state snapshotState) error { return persistSQLite(db, state) }
 	memory.close = db.Close
-	if errors.Is(err, sql.ErrNoRows) {
+	if needsPersist {
 		memory.WithLock(func() {})
 	}
 	return memory, nil

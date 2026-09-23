@@ -13,6 +13,8 @@ export interface OfficialRevision {
 }
 
 export interface ReviewItem extends MonitoringItem {
+  /** Ditentukan oleh backend pada adapter HTTP; fixture mock tetap memakai scope lokal. */
+  inPimpinanScope?: boolean;
   submittedBy: string;
   submittedAt: string;
   dueAt: string;

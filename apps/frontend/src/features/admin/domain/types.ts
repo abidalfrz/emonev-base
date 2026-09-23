@@ -24,7 +24,10 @@ export interface SeverityThreshold { id: string; organization: string; dimension
 export interface ImportRowError { rowNumber: number; field: string; problem: string; expectedCorrection: string; }
 export interface ImportPreviewRow { rowNumber: number; sheet?: string; action?: "CREATE" | "UPDATE" | "UNCHANGED" | "INVALID"; valid: boolean; values: Record<string, string>; errors: ImportRowError[]; }
 export interface ImportSection { name: string; status: string; totalRows: number; validRows: number; warningRows: number; errorRows: number; createdRows?: number; updatedRows?: number; unchangedRows?: number; errors?: ImportRowError[]; }
-export interface ImportJob { id: string; resourceType: ImportResourceType; fileName: string; status: "READY_FOR_PREVIEW" | "AWAITING_APPROVAL" | "IMPORTING" | "COMPLETED" | "FAILED"; totalRows: number; validRows: number; errorRows: number; duplicateRows: number; previewVersion: string; rows: ImportPreviewRow[]; sections?: ImportSection[]; createdAt: string; }
+export type ImportJobStatus = "UPLOADED" | "VALIDATING" | "READY_FOR_PREVIEW" | "AWAITING_APPROVAL" | "IMPORTING" | "COMPLETED" | "FAILED";
+export interface ImportJob { id: string; resourceType: ImportResourceType; fileName: string; status: ImportJobStatus; totalRows: number; validRows: number; errorRows: number; duplicateRows: number; previewVersion: string; rows: ImportPreviewRow[]; sections?: ImportSection[]; createdBy?: string; createdAt: string; }
+export interface ImportListQuery { page?: number; pageSize?: number; search?: string; status?: ImportJobStatus | ""; }
+export interface ImportListResult { items: ImportJob[]; page: number; pageSize: number; totalItems: number; totalPages: number; }
 export interface AuditEvent { id: string; occurredAt: string; actorType: "USER" | "SYSTEM"; actor: string; action: string; entityType: string; entityId: string; organization?: string; previousValue: Record<string, unknown> | null; newValue: Record<string, unknown> | null; reason?: string; requestId: string; }
 
 export interface AdminState {

@@ -16,12 +16,13 @@ import (
 )
 
 type User struct {
-	ID           string      `json:"id"`
-	Identifier   string      `json:"identifier"`
-	Name         string      `json:"name"`
-	Role         domain.Role `json:"role"`
-	PasswordHash string      `json:"passwordHash"`
-	Active       bool        `json:"active"`
+	ID                   string      `json:"id"`
+	Identifier           string      `json:"identifier"`
+	Name                 string      `json:"name"`
+	Role                 domain.Role `json:"role"`
+	PasswordHash         string      `json:"passwordHash"`
+	Active               bool        `json:"active"`
+	OrganizationScopeIDs []string    `json:"organizationScopeIds"`
 }
 
 type Session struct {
@@ -31,33 +32,37 @@ type Session struct {
 }
 
 type snapshotState struct {
-	Organizations map[string]domain.Organization   `json:"organizations"`
-	MasterRecords map[string]domain.MasterRecord   `json:"masterRecords"`
-	Budgets       map[string]domain.Budget         `json:"budgets"`
-	Monitoring    map[string]domain.MonitoringItem `json:"monitoring"`
-	Checklists    map[string]domain.Checklist      `json:"checklists"`
-	Imports       map[string]domain.ImportJob      `json:"imports"`
-	Previews      map[string]domain.TransferImpact `json:"previews"`
-	Audit         []domain.AuditEvent              `json:"audit"`
-	Users         map[string]User                  `json:"users"`
-	Sessions      map[string]Session               `json:"sessions"`
+	Organizations          map[string]domain.Organization          `json:"organizations"`
+	MasterRecords          map[string]domain.MasterRecord          `json:"masterRecords"`
+	Budgets                map[string]domain.Budget                `json:"budgets"`
+	Targets                map[string]domain.Target                `json:"targets"`
+	Monitoring             map[string]domain.MonitoringItem        `json:"monitoring"`
+	Checklists             map[string]domain.Checklist             `json:"checklists"`
+	ChecklistConfirmations map[string]domain.ChecklistConfirmation `json:"checklistConfirmations"`
+	Imports                map[string]domain.ImportJob             `json:"imports"`
+	Previews               map[string]domain.TransferImpact        `json:"previews"`
+	Audit                  []domain.AuditEvent                     `json:"audit"`
+	Users                  map[string]User                         `json:"users"`
+	Sessions               map[string]Session                      `json:"sessions"`
 }
 
 type Memory struct {
-	mu            sync.RWMutex
-	Organizations map[string]domain.Organization
-	MasterRecords map[string]domain.MasterRecord
-	Budgets       map[string]domain.Budget
-	Monitoring    map[string]domain.MonitoringItem
-	Checklists    map[string]domain.Checklist
-	Imports       map[string]domain.ImportJob
-	Previews      map[string]domain.TransferImpact
-	Audit         []domain.AuditEvent
-	Users         map[string]User
-	Sessions      map[string]Session
-	persist       func(snapshotState) error
-	close         func() error
-	lastError     error
+	mu                     sync.RWMutex
+	Organizations          map[string]domain.Organization
+	MasterRecords          map[string]domain.MasterRecord
+	Budgets                map[string]domain.Budget
+	Targets                map[string]domain.Target
+	Monitoring             map[string]domain.MonitoringItem
+	Checklists             map[string]domain.Checklist
+	ChecklistConfirmations map[string]domain.ChecklistConfirmation
+	Imports                map[string]domain.ImportJob
+	Previews               map[string]domain.TransferImpact
+	Audit                  []domain.AuditEvent
+	Users                  map[string]User
+	Sessions               map[string]Session
+	persist                func(snapshotState) error
+	close                  func() error
+	lastError              error
 }
 
 func NewMemory() *Memory {
@@ -67,7 +72,7 @@ func NewMemory() *Memory {
 	b1 := domain.Budget{ID: "budget-health", OrganizationID: "org-health", FiscalYearID: "fy-2026", ProgramCode: "1.02.01", ActivityCode: "1.02.01.2.01", SubactivityID: "subactivity-health", SubactivityCode: "1.02.01.2.01.01", ActiveVersion: bv1, Versions: []domain.BudgetVersion{bv1}}
 	b2 := domain.Budget{ID: "budget-edu", OrganizationID: "org-edu", FiscalYearID: "fy-2026", ProgramCode: "1.01.02", ActivityCode: "1.01.02.2.02", SubactivityID: "subactivity-edu", SubactivityCode: "1.01.02.2.02.01", ActiveVersion: bv2, Versions: []domain.BudgetVersion{bv2}}
 	r := domain.Realization{ID: "realization-health-1", MonitoringItemID: "monitor-health", RevisionNumber: 1, Status: "DRAFT", Performance: "65", Financial: 750_000_000, Notes: "Progres layanan triwulan berjalan.", BudgetVersionID: bv1.ID, Version: 1}
-	m := domain.MonitoringItem{ID: "monitor-health", SubmissionID: "submission-health", OrganizationID: "org-health", ProgramCode: b1.ProgramCode, ActivityCode: b1.ActivityCode, SubactivityCode: b1.SubactivityCode, IndicatorCode: "IK-001", FiscalYearID: "fy-2026", PeriodID: "period-q2", Required: true, Status: "DRAFT", BudgetVersion: bv1, Realization: r, AllowedActions: []string{"SUBMIT"}}
+	m := domain.MonitoringItem{ID: "monitor-health", SubmissionID: "submission-health", OrganizationID: "org-health", ProgramCode: b1.ProgramCode, ActivityCode: b1.ActivityCode, SubactivityCode: b1.SubactivityCode, IndicatorCode: "IK-001", FiscalYearID: "fy-2026", PeriodID: "period-q2", Required: true, Status: "DRAFT", BudgetVersion: bv1, Realization: r, OperationalVersion: 1, AllowedActions: []string{"SUBMIT"}}
 	password := os.Getenv("DEMO_PASSWORD")
 	if password == "" {
 		password = "Demo123!"
@@ -75,9 +80,9 @@ func NewMemory() *Memory {
 	hash, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	users := map[string]User{}
 	for _, user := range []User{
-		{ID: "user-admin", Identifier: "admin@emonev.local", Name: "Administrator E-Monev", Role: domain.RoleAdmin, Active: true},
-		{ID: "user-pimpinan", Identifier: "pimpinan@emonev.local", Name: "Pimpinan E-Monev", Role: domain.RolePimpinan, Active: true},
-		{ID: "user-satker", Identifier: "satker@emonev.local", Name: "Operator Satker", Role: domain.RoleSatker, Active: true},
+		{ID: "user-admin", Identifier: "admin@emonev.local", Name: "Administrator E-Monev", Role: domain.RoleAdmin, Active: true, OrganizationScopeIDs: []string{"org-root"}},
+		{ID: "user-pimpinan", Identifier: "pimpinan@emonev.local", Name: "Pimpinan E-Monev", Role: domain.RolePimpinan, Active: true, OrganizationScopeIDs: []string{"org-root"}},
+		{ID: "user-satker", Identifier: "satker@emonev.local", Name: "Operator Satker", Role: domain.RoleSatker, Active: true, OrganizationScopeIDs: []string{"org-health"}},
 	} {
 		user.PasswordHash = string(hash)
 		users[user.Identifier] = user
@@ -106,7 +111,7 @@ func NewMemory() *Memory {
 	seedMaster(domain.MasterRecord{ID: "ind-03", Kind: "INDICATOR", OrganizationID: "org-edu", ParentID: "measure-03", Code: "IK-002", Name: "Persentase ruang kelas berkondisi baik", Dimension: "PERFORMANCE", Unit: "PCT", Aggregation: "WEIGHTED_AVERAGE", Direction: "HIGHER_IS_BETTER", Status: "ACTIVE", RowVersion: 1})
 	seedMaster(domain.MasterRecord{ID: "unit-1", Kind: "UNIT", Code: "PCT", Name: "Persen", Status: "ACTIVE", RowVersion: 1})
 	seedMaster(domain.MasterRecord{ID: "funding-1", Kind: "FUNDING_SOURCE", Code: "APBD", Name: "Anggaran Pendapatan dan Belanja Daerah", Status: "ACTIVE", RowVersion: 1})
-	return &Memory{Organizations: organizations, MasterRecords: masters, Budgets: map[string]domain.Budget{b1.ID: b1, b2.ID: b2}, Monitoring: map[string]domain.MonitoringItem{m.ID: m}, Checklists: map[string]domain.Checklist{}, Imports: map[string]domain.ImportJob{}, Previews: map[string]domain.TransferImpact{}, Audit: []domain.AuditEvent{}, Users: users, Sessions: map[string]Session{}}
+	return &Memory{Organizations: organizations, MasterRecords: masters, Budgets: map[string]domain.Budget{b1.ID: b1, b2.ID: b2}, Targets: map[string]domain.Target{}, Monitoring: map[string]domain.MonitoringItem{m.ID: m}, Checklists: map[string]domain.Checklist{}, ChecklistConfirmations: map[string]domain.ChecklistConfirmation{}, Imports: map[string]domain.ImportJob{}, Previews: map[string]domain.TransferImpact{}, Audit: []domain.AuditEvent{}, Users: users, Sessions: map[string]Session{}}
 }
 
 func ID(prefix string) string {
@@ -121,7 +126,18 @@ func sessionKey(token string) string {
 }
 
 func (m *Memory) snapshot() snapshotState {
-	return snapshotState{Organizations: m.Organizations, MasterRecords: m.MasterRecords, Budgets: m.Budgets, Monitoring: m.Monitoring, Checklists: m.Checklists, Imports: m.Imports, Previews: m.Previews, Audit: m.Audit, Users: m.Users, Sessions: m.Sessions}
+	return snapshotState{Organizations: m.Organizations, MasterRecords: m.MasterRecords, Budgets: m.Budgets, Targets: m.Targets, Monitoring: m.Monitoring, Checklists: m.Checklists, ChecklistConfirmations: m.ChecklistConfirmations, Imports: m.Imports, Previews: m.Previews, Audit: m.Audit, Users: m.Users, Sessions: m.Sessions}
+}
+
+func (m *Memory) UserByID(id string) (User, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, user := range m.Users {
+		if user.ID == id {
+			return user, true
+		}
+	}
+	return User{}, false
 }
 
 func (m *Memory) persistLocked() {

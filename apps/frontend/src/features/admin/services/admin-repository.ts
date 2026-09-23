@@ -1,4 +1,4 @@
-import type { AdminState, BudgetCreateInput, ImportResourceType, InstitutionConfig, MasterRecordInput, TargetCreateInput, UserAccessUpdateInput } from "../domain/types";
+import type { AdminState, BudgetCreateInput, ImportJob, ImportListQuery, ImportListResult, ImportResourceType, InstitutionConfig, MasterRecordInput, TargetCreateInput, UserAccessUpdateInput } from "../domain/types";
 
 export interface AdminRepository {
   getState(): Promise<AdminState>;
@@ -13,6 +13,8 @@ export interface AdminRepository {
   reviseBudget(id: string, expectedVersion: number, amount: number, reason: string): Promise<AdminState>;
   saveThreshold(id: string, expectedVersion: number, warningGap: number, criticalGap: number, effectiveFrom: string, reason: string): Promise<AdminState>;
   uploadImport(resourceType: ImportResourceType, fileName: File | string, clean?: boolean): Promise<AdminState>;
+  listImports(query?: ImportListQuery): Promise<ImportListResult>;
+  getImport(id: string): Promise<ImportJob>;
   downloadImportTemplate(): Promise<{ blob: Blob; fileName: string }>;
   confirmImport(id: string, previewVersion: string): Promise<AdminState>;
   reset(): Promise<AdminState>;

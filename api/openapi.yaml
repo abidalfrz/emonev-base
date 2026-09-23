@@ -1936,7 +1936,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MonitoringItemListResponse'
+                $ref: '#/components/schemas/MonitoringRuntimeListResponse'
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -1954,7 +1954,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MonitoringItemResponse'
+                $ref: '#/components/schemas/MonitoringRuntimeResponse'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -2428,6 +2428,27 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
   /admin/imports:
+    get:
+      tags: [Imports]
+      operationId: listImportJobs
+      summary: Mendapatkan riwayat job import terbaru.
+      x-required-roles: [ADMIN]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [UPLOADED, VALIDATING, READY_FOR_PREVIEW, AWAITING_APPROVAL, IMPORTING, COMPLETED, FAILED]
+      responses:
+        '200':
+          description: Riwayat import terurut dari yang terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJobListResponse'
     post:
       tags: [Imports]
       operationId: uploadImport
@@ -2508,7 +2529,7 @@ paths:
               $ref: '#/components/schemas/ImportConfirmRequest'
       responses:
         '202':
-          description: Import commit job diterima.
+          description: Master data Admin telah dikomit; job dapat tetap AWAITING_APPROVAL selama menunggu pengisian Satker dan Pimpinan.
           content:
             application/json:
               schema:
@@ -2583,11 +2604,11 @@ paths:
     get:
       tags: [Imports]
       operationId: downloadFullImportTemplate
-      summary: Mengunduh workbook terpadu Excel-first berisi seluruh data aktif.
+      summary: Mengunduh snapshot workbook Excel-first berisi seluruh data aktif.
       x-required-roles: [ADMIN]
       responses:
         '200':
-          description: Workbook XLSX dengan stable ID dan optimistic version.
+          description: Workbook XLSX yang dibuat saat request dengan stable ID dan optimistic version terbaru.
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
@@ -2613,8 +2634,30 @@ paths:
         - $ref: '#/components/parameters/ImportId'
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImportApprovalRequest' }
       responses:
-        '200': { description: Bagian milik Pimpinan disetujui. }
+        '200':
+          description: Target, Pagu, Checklist, dan Monitoring Item telah diproses.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJobResponse' }
+
+  /pimpinan/imports:
+    get:
+      tags: [Imports]
+      operationId: listPlanningImportApprovals
+      summary: Melihat antrean dan histori import yang menjadi tanggung jawab Pimpinan.
+      x-required-roles: [PIMPINAN]
+      responses:
+        '200':
+          description: Daftar import Pimpinan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJobListResponse' }
 
   /satker/imports/{importId}/approve:
     post:
@@ -2627,8 +2670,30 @@ paths:
         - $ref: '#/components/parameters/ImportId'
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ImportApprovalRequest' }
       responses:
-        '200': { description: Bagian operasional diterima sebagai Draft. }
+        '200':
+          description: Paket, Penawaran, Realisasi, dan metadata Evidence untuk scope OPD telah diproses sebagai Draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJobResponse' }
+
+  /satker/imports:
+    get:
+      tags: [Imports]
+      operationId: listOperationalImportApprovals
+      summary: Melihat antrean dan histori import untuk scope OPD Satker.
+      x-required-roles: [SATKER]
+      responses:
+        '200':
+          description: Daftar import Satker sesuai scope organisasi.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJobListResponse' }
 
   /planning/tree:
     get:
@@ -2645,7 +2710,11 @@ paths:
       operationId: listMonitoringChecklists
       x-required-roles: [PIMPINAN]
       responses:
-        '200': { description: Daftar checklist monitoring. }
+        '200':
+          description: Daftar checklist monitoring beserta progres Satker.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistListResponse' }
     post:
       tags: [Monitoring Items]
       operationId: createMonitoringChecklist
@@ -2658,9 +2727,45 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
+            schema: { $ref: '#/components/schemas/ChecklistWriteRequest' }
       responses:
-        '201': { description: Checklist Draft dibuat. }
+        '201':
+          description: Checklist Draft dibuat.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
+
+  /pimpinan/checklists/{checklistId}:
+    parameters:
+      - $ref: '#/components/parameters/ChecklistId'
+    get:
+      tags: [Monitoring Items]
+      operationId: getMonitoringChecklist
+      x-required-roles: [PIMPINAN]
+      responses:
+        '200':
+          description: Detail checklist dan progres Satker.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
+    put:
+      tags: [Monitoring Items]
+      operationId: updateMonitoringChecklistDraft
+      x-required-roles: [PIMPINAN]
+      x-audit-event: CHECKLIST_DRAFT_UPDATED
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistWriteRequest' }
+      responses:
+        '200':
+          description: Draft checklist diperbarui.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
 
   /pimpinan/checklists/{checklistId}/publish:
     post:
@@ -2669,14 +2774,66 @@ paths:
       x-required-roles: [PIMPINAN]
       x-audit-event: CHECKLIST_PUBLISHED
       parameters:
-        - name: checklistId
+        - $ref: '#/components/parameters/ChecklistId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Checklist dipublikasikan dan tersedia pada worklist Satker.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
+
+  /satker/checklists:
+    get:
+      tags: [Monitoring Items]
+      operationId: listAssignedMonitoringChecklists
+      x-required-roles: [SATKER]
+      responses:
+        '200':
+          description: Checklist terbit dalam Organization Scope Satker.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistListResponse' }
+
+  /satker/checklists/{checklistId}:
+    get:
+      tags: [Monitoring Items]
+      operationId: getAssignedMonitoringChecklist
+      x-required-roles: [SATKER]
+      parameters:
+        - $ref: '#/components/parameters/ChecklistId'
+      responses:
+        '200':
+          description: Detail checklist terbit beserta kesiapan butir.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
+
+  /satker/checklists/{checklistId}/items/{checklistItemId}/confirmation:
+    put:
+      tags: [Monitoring Items]
+      operationId: setChecklistItemConfirmation
+      x-required-roles: [SATKER]
+      x-audit-event: CHECKLIST_ITEM_CONFIRMATION_CHANGED
+      parameters:
+        - $ref: '#/components/parameters/ChecklistId'
+        - name: checklistItemId
           in: path
           required: true
           schema: { $ref: '#/components/schemas/Uuid' }
         - $ref: '#/components/parameters/CsrfToken'
-        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistConfirmationRequest' }
       responses:
-        '200': { description: Checklist dipublikasikan. }
+        '200':
+          description: Konfirmasi diperbarui dan progres dihitung ulang.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChecklistResponse' }
 
   /monitoring-items/{monitoringItemId}/packages:
     get:
@@ -2701,6 +2858,43 @@ paths:
             schema: { type: object, additionalProperties: true }
       responses:
         '201': { description: Paket dan HPS tersimpan. }
+
+  /monitoring-items/{monitoringItemId}/evidences:
+    post:
+      tags: [Monitoring Items]
+      operationId: uploadMonitoringEvidence
+      x-required-roles: [SATKER]
+      x-audit-event: EVIDENCE_UPLOADED
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Evidence tersimpan. }
+
+  /monitoring-items/{monitoringItemId}/evidences/{evidenceId}:
+    delete:
+      tags: [Monitoring Items]
+      operationId: deleteMonitoringEvidence
+      x-required-roles: [SATKER]
+      x-audit-event: EVIDENCE_DELETED
+      parameters:
+        - $ref: '#/components/parameters/MonitoringItemId'
+        - name: evidenceId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Evidence dihapus. }
 
   /monitoring-items/{monitoringItemId}/packages/{packageId}/offers:
     post:
@@ -2885,6 +3079,12 @@ components:
         $ref: '#/components/schemas/Uuid'
     MonitoringItemId:
       name: monitoringItemId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ChecklistId:
+      name: checklistId
       in: path
       required: true
       schema:
@@ -4590,6 +4790,129 @@ components:
         meta:
           $ref: '#/components/schemas/RequestMeta'
 
+    ChecklistStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED]
+
+    ChecklistProgressStatus:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, COMPLETE]
+
+    ChecklistItemReadiness:
+      type: string
+      enum: [BLOCKED, READY_TO_CONFIRM, CONFIRMED]
+
+    ChecklistConfirmation:
+      type: object
+      required: [checklistId, checklistItemId, monitoringItemId, organizationId, confirmed, confirmedBy, confirmedAt, operationalVersion, version]
+      properties:
+        checklistId: { $ref: '#/components/schemas/Uuid' }
+        checklistItemId: { $ref: '#/components/schemas/Uuid' }
+        monitoringItemId: { $ref: '#/components/schemas/Uuid' }
+        organizationId: { $ref: '#/components/schemas/Uuid' }
+        confirmed: { type: boolean }
+        confirmedBy: { $ref: '#/components/schemas/Uuid' }
+        confirmedAt: { type: string, format: date-time }
+        operationalVersion: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 1 }
+
+    ChecklistItemWrite:
+      type: object
+      required: [monitoringItemId, required, requirePerformance, requireFinancial, requireHps, requireOffers, requireEvidence]
+      properties:
+        id: { type: [string, 'null'], format: uuid }
+        code: { type: string }
+        monitoringItemId: { $ref: '#/components/schemas/Uuid' }
+        activityCode: { type: string }
+        subactivityCode: { type: string }
+        indicatorCode: { type: string }
+        financialIndicatorCode: { type: [string, 'null'] }
+        required: { type: boolean }
+        requirePerformance: { type: boolean }
+        requireFinancial: { type: boolean }
+        requireHps: { type: boolean }
+        requireOffers: { type: boolean }
+        requireEvidence: { type: boolean }
+
+    ChecklistItem:
+      allOf:
+        - $ref: '#/components/schemas/ChecklistItemWrite'
+        - type: object
+          required: [id, readiness, unmetRequirements]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            readiness: { $ref: '#/components/schemas/ChecklistItemReadiness' }
+            unmetRequirements:
+              type: array
+              items: { type: string }
+            submissionStatus:
+              description: Status pengiriman Monitoring Item yang terhubung; null bila referensinya tidak ditemukan.
+              oneOf:
+                - $ref: '#/components/schemas/SubmissionStatus'
+                - type: 'null'
+            confirmation:
+              oneOf:
+                - $ref: '#/components/schemas/ChecklistConfirmation'
+                - type: 'null'
+
+    ChecklistWriteRequest:
+      type: object
+      required: [code, title, organizationId, fiscalYearId, periodId, dueAt, items]
+      properties:
+        version: { type: integer, minimum: 1 }
+        code: { type: string, minLength: 1 }
+        title: { type: string, minLength: 1 }
+        organizationId: { $ref: '#/components/schemas/Uuid' }
+        fiscalYearId: { $ref: '#/components/schemas/Uuid' }
+        periodId: { $ref: '#/components/schemas/Uuid' }
+        dueAt: { type: string, format: date-time }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ChecklistItemWrite' }
+
+    Checklist:
+      type: object
+      required: [id, code, title, organizationId, fiscalYearId, periodId, dueAt, status, items, version, completedItems, totalItems, progressStatus, isOverdue]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string }
+        title: { type: string }
+        organizationId: { $ref: '#/components/schemas/Uuid' }
+        fiscalYearId: { $ref: '#/components/schemas/Uuid' }
+        periodId: { $ref: '#/components/schemas/Uuid' }
+        dueAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/ChecklistStatus' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ChecklistItem' }
+        version: { type: integer, minimum: 1 }
+        completedItems: { type: integer, minimum: 0 }
+        totalItems: { type: integer, minimum: 0 }
+        progressStatus: { $ref: '#/components/schemas/ChecklistProgressStatus' }
+        isOverdue: { type: boolean }
+
+    ChecklistConfirmationRequest:
+      type: object
+      required: [confirmed, version]
+      properties:
+        confirmed: { type: boolean }
+        version: { type: integer, minimum: 0 }
+
+    ChecklistResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Checklist' }
+
+    ChecklistListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Checklist' }
+
     MonitoringItemSummary:
       type: object
       required:
@@ -4712,6 +5035,53 @@ components:
             $ref: '#/components/schemas/MonitoringItemSummary'
         meta:
           $ref: '#/components/schemas/PageMeta'
+
+    MonitoringRuntimeEnvelope:
+      type: object
+      description: Representasi runtime Monitoring Item yang dipakai workspace Satker dan antrean review Pimpinan.
+      required: [item, remainingBudget, organizationName, organizationCode, submittedBy, submittedAt]
+      properties:
+        item:
+          type: object
+          additionalProperties: true
+        target:
+          oneOf:
+            - $ref: '#/components/schemas/Target'
+            - type: 'null'
+        worklistState:
+          type: string
+        remainingBudget:
+          type: integer
+          format: int64
+        organizationName:
+          type: string
+        organizationCode:
+          type: string
+        submittedBy:
+          type: string
+        submittedAt:
+          type: string
+          description: Kosong bila Monitoring Item belum pernah dikirim.
+
+    MonitoringRuntimeResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/MonitoringRuntimeEnvelope'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
+
+    MonitoringRuntimeListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonitoringRuntimeEnvelope'
+        meta:
+          $ref: '#/components/schemas/RequestMeta'
 
     Submission:
       type: object
@@ -5157,6 +5527,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ImportPreviewRow'
+        approvals:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [PENDING, COMPLETED]
         createdBy:
           $ref: '#/components/schemas/Uuid'
         createdAt:
@@ -5171,6 +5546,17 @@ components:
           $ref: '#/components/schemas/ImportJob'
         meta:
           $ref: '#/components/schemas/RequestMeta'
+
+    ImportJobListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportJob'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
 
     ImportRowError:
       type: object
@@ -5188,9 +5574,11 @@ components:
 
     ImportSection:
       type: object
-      required: [name, status, totalRows, validRows, warningRows, errorRows]
+      required: [name, ownerRole, status, totalRows, validRows, warningRows, errorRows]
       properties:
         name: { type: string }
+        ownerRole: { $ref: '#/components/schemas/Role' }
+        organizationCode: { type: [string, 'null'] }
         status: { type: string }
         totalRows: { type: integer, minimum: 0 }
         validRows: { type: integer, minimum: 0 }
@@ -5203,6 +5591,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ImportRowError'
+    ImportApprovalRequest:
+      type: object
+      required: [previewVersion]
+      properties:
+        previewVersion:
+          type: string
+          minLength: 1
     ImportPreviewRow:
       type: object
       required: [rowNumber, valid, values, errors]

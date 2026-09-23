@@ -2,33 +2,37 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HttpAdminRepository } from "./http-admin-repository";
 
-afterEach(() => vi.unstubAllGlobals());
+describe("HttpAdminRepository untuk halaman perencanaan", () => {
+  afterEach(() => vi.restoreAllMocks());
 
-describe("HttpAdminRepository download template", () => {
-  it("mengembalikan blob XLSX dan nama file dari response", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response("PK workbook", {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="template-uji.xlsx"',
+  it("memuat data perencanaan Pimpinan tanpa meminta endpoint riwayat Admin", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      data: {
+        organizations: [],
+        masterRecords: [],
+        targets: [{
+          id: "target-import",
+          organizationId: "org-health",
+          indicatorId: "ind-01",
+          indicatorCode: "IK-001",
+          fiscalYearId: "fy-2026",
+          targetHorizon: "PERIOD",
+          periodId: "period-q2",
+          dimension: "PERFORMANCE",
+          valueType: "PERIODIC",
+          value: "80",
+          version: 1,
+        }],
+        budgets: [],
       },
-    }));
-    vi.stubGlobal("fetch", fetchMock);
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
 
-    const result = await new HttpAdminRepository("/api/v1").downloadImportTemplate();
+    const state = await new HttpAdminRepository("/api/v1", false).getState();
 
-    expect(result.fileName).toBe("template-uji.xlsx");
-    expect(result.blob.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/admin/import-templates/full", { credentials: "include" });
-  });
-
-  it("menampilkan pesan JSON dan tidak menganggapnya sebagai file", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "Silakan login untuk melanjutkan." } }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    })));
-
-    await expect(new HttpAdminRepository("/api/v1").downloadImportTemplate())
-      .rejects.toThrow("Silakan login untuk melanjutkan.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/admin/master-data", { credentials: "include" });
+    expect(state.targets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ indicator: "IK-001", period: "Q2", value: 80 }),
+    ]));
   });
 });

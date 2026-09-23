@@ -1,27 +1,72 @@
 "use client";
 
-import { CheckCircle, FileArrowUp, FileXls, WarningCircle } from "@phosphor-icons/react";
-import { useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle, ClockCounterClockwise, Database, FileArrowUp, FileXls, SpinnerGap } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { AdminPage } from "@/features/admin/components/admin-page-state";
+import { ImportJobView } from "@/features/admin/components/import-job-view";
 import { useAdmin } from "@/features/admin/components/admin-provider";
+import type { ImportJob } from "@/features/admin/domain/types";
+
+type WizardStep = 1 | 2 | 3;
+
+const steps = [
+  { number: 1, label: "Pilih file" },
+  { number: 2, label: "Validasi & preview" },
+  { number: 3, label: "Konfirmasi" },
+] as const;
 
 export default function Page() {
-  const { state, uploadImport, downloadImportTemplate, confirmImport } = useAdmin();
+  const { state, uploadImport, downloadImportTemplate, confirmImport, getImport } = useAdmin();
+  const [resumeImportId] = useState(() => new URLSearchParams(window.location.search).get("importId"));
+  const [step, setStep] = useState<WizardStep>(1);
   const [file, setFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [activeJob, setActiveJob] = useState<ImportJob | null>(null);
+  const [completed, setCompleted] = useState(false);
+  const [busy, setBusy] = useState<"upload" | "confirm" | "resume" | null>(resumeImportId ? "resume" : null);
   const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!resumeImportId) return;
+    let active = true;
+    getImport(resumeImportId)
+      .then((job) => {
+        if (!active) return;
+        setActiveJob(job);
+        setStep(job.status === "READY_FOR_PREVIEW" || job.status === "FAILED" ? 2 : 3);
+        setCompleted(job.status !== "READY_FOR_PREVIEW" && job.status !== "FAILED");
+      })
+      .catch((reason: unknown) => {
+        if (active) setLocalError(reason instanceof Error ? reason.message : "Preview import gagal dimuat.");
+      })
+      .finally(() => { if (active) setBusy(null); });
+    return () => { active = false; };
+  }, [getImport, resumeImportId]);
 
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!file) return;
-    await uploadImport("FULL_WORKBOOK", file);
-    setFile(null);
+    setBusy("upload");
+    setLocalError(null);
+    try {
+      const job = await uploadImport("FULL_WORKBOOK", file);
+      setActiveJob(job);
+      setStep(2);
+      setFile(null);
+      setFileInputKey((value) => value + 1);
+    } catch (reason) {
+      setLocalError(reason instanceof Error ? reason.message : "File gagal divalidasi.");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function downloadTemplate() {
     setDownloading(true);
-    setDownloadError(null);
+    setLocalError(null);
     try {
       const { blob, fileName } = await downloadImportTemplate();
       const url = URL.createObjectURL(blob);
@@ -33,89 +78,105 @@ export default function Page() {
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (reason) {
-      setDownloadError(reason instanceof Error ? reason.message : "Template gagal diunduh.");
+      setLocalError(reason instanceof Error ? reason.message : "Template gagal diunduh.");
     } finally {
       setDownloading(false);
     }
   }
 
+  async function confirm() {
+    if (!activeJob) return;
+    setBusy("confirm");
+    setLocalError(null);
+    try {
+      const job = await confirmImport(activeJob.id, activeJob.previewVersion);
+      setActiveJob(job);
+      setCompleted(true);
+    } catch (reason) {
+      setLocalError(reason instanceof Error ? reason.message : "Konfirmasi import gagal.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function resetWizard() {
+    setStep(1);
+    setFile(null);
+    setActiveJob(null);
+    setCompleted(false);
+    setLocalError(null);
+    setFileInputKey((value) => value + 1);
+    window.history.replaceState(null, "", "/admin/imports");
+  }
+
   return (
     <AdminPage
       title="Impor Data"
-      description="Proses dua tahap: validasi dan preview terlebih dahulu, kemudian konfirmasi baris valid. File tidak pernah langsung menimpa data."
+      description="Validasi workbook, periksa perubahan, lalu konfirmasi sebelum master data ditulis."
+      action={<Link href="/admin/imports/history" className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ClockCounterClockwise size={19} aria-hidden="true" />Riwayat impor</Link>}
     >
       {state && (
         <div className="space-y-6">
-          <section className="surface-card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="template-heading"><div><h2 id="template-heading" className="font-bold">Template Excel E-Monev</h2><p className="mt-1 text-sm text-muted-foreground">Unduh workbook lengkap, isi seluruh sheet sesuai petunjuk, lalu unggah untuk validasi dan preview.</p>{downloadError && <p role="alert" className="mt-2 text-sm text-destructive">{downloadError}</p>}</div><button type="button" onClick={downloadTemplate} disabled={downloading} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary-soft disabled:cursor-wait disabled:opacity-60"><FileXls size={19} aria-hidden="true" />{downloading ? "Mengunduh…" : "Unduh template Excel"}</button></section>
-          <form onSubmit={upload} className="surface-card p-5">
-            <ol aria-label="Tahap impor" className="mb-6 grid gap-3 text-sm sm:grid-cols-3">
-              <li className="rounded-lg border border-primary bg-primary-soft p-3 font-semibold text-primary">1. Pilih file</li>
-              <li className="rounded-lg border border-border p-3 font-semibold">2. Validasi & preview</li>
-              <li className="rounded-lg border border-border p-3 font-semibold">3. Konfirmasi</li>
+          <nav className="surface-card p-4 sm:p-5" aria-label="Tahap impor Excel">
+            <ol className="grid gap-3 sm:grid-cols-3">
+              {steps.map((item) => {
+                const isActive = step === item.number;
+                const isComplete = step > item.number || completed;
+                return (
+                  <li key={item.number} aria-current={isActive ? "step" : undefined} className={`flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${isActive ? "border-primary bg-primary-soft text-primary" : isComplete ? "border-green-200 bg-green-50 text-green-900" : "border-border bg-card text-muted-foreground"}`}>
+                    <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${isActive ? "border-primary bg-primary text-white" : isComplete ? "border-success bg-success text-white" : "border-border bg-muted text-foreground"}`}>{isComplete ? <Check size={15} weight="bold" aria-hidden="true" /> : item.number}</span>
+                    <span className="text-sm font-semibold">{item.label}</span>
+                  </li>
+                );
+              })}
             </ol>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-lg bg-muted p-3 text-sm"><span className="font-semibold">Jenis data</span><span className="mt-1 block text-muted-foreground">Workbook E-Monev lengkap</span></div>
-              <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
-                File XLSX
-                <input required type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
-              </label>
+          </nav>
+
+          {localError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-destructive">{localError}</div>}
+          <div aria-live="polite" className="sr-only">Langkah {step} dari 3. {steps[step - 1].label}.</div>
+          {busy === "resume" && <div className="surface-card flex min-h-48 items-center justify-center gap-2 p-6 text-sm text-muted-foreground" aria-busy="true"><SpinnerGap size={20} className="animate-spin" aria-hidden="true" />Memuat preview import…</div>}
+
+          {step === 1 && busy !== "resume" && (
+            <form onSubmit={upload} className="surface-card overflow-hidden">
+              <div className="border-b border-border p-5"><h2 className="text-lg font-semibold">Pilih workbook E-Monev</h2><p className="mt-1 text-sm text-muted-foreground">Gunakan template resmi agar nama sheet dan struktur kolom dapat dikenali.</p></div>
+              <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+                <div className="rounded-lg border border-border bg-muted p-4">
+                  <div className="flex items-start gap-3"><FileXls size={24} className="shrink-0 text-primary" aria-hidden="true" /><div><h3 className="font-semibold">Template Excel E-Monev</h3><p className="mt-1 text-sm text-muted-foreground">Unduh workbook lengkap, isi sheet yang diperlukan, lalu unggah kembali di sebelahnya.</p></div></div>
+                  <button type="button" onClick={downloadTemplate} disabled={downloading} className="mt-4 inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-primary bg-card px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary-soft disabled:cursor-wait disabled:opacity-60"><FileXls size={19} aria-hidden="true" />{downloading ? "Mengunduh…" : "Unduh template Excel"}</button>
+                </div>
+                <label className="grid content-start gap-2 text-sm font-semibold" htmlFor="import-file">
+                  File XLSX <span className="font-normal text-muted-foreground">Wajib, maksimal 32 MB</span>
+                  <input key={fileInputKey} id="import-file" required type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-lg border border-border bg-card px-3 py-2 font-normal file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-muted file:px-3 file:py-1" />
+                  {file && <span className="break-all text-xs font-normal text-muted-foreground">Dipilih: {file.name}</span>}
+                </label>
+              </div>
+              <div className="flex justify-end border-t border-border p-5"><button type="submit" disabled={!file || busy === "upload"} className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">{busy === "upload" ? <SpinnerGap size={19} className="animate-spin" aria-hidden="true" /> : <FileArrowUp size={19} aria-hidden="true" />}{busy === "upload" ? "Memvalidasi…" : "Validasi file"}</button></div>
+            </form>
+          )}
+
+          {step === 2 && activeJob && busy !== "resume" && (
+            <div className="space-y-4">
+              <ImportJobView job={activeJob} />
+              <div className="surface-card flex flex-col-reverse justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                <button type="button" onClick={resetWizard} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-4 font-semibold transition-colors hover:bg-muted"><ArrowLeft size={18} aria-hidden="true" />Pilih file lain</button>
+                <button type="button" onClick={() => setStep(3)} disabled={activeJob.validRows === 0 || activeJob.errorRows > 0 || activeJob.status === "FAILED"} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">Lanjut ke konfirmasi<ArrowRight size={18} aria-hidden="true" /></button>
+              </div>
             </div>
-            <button disabled={!file} className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"><FileArrowUp size={19} aria-hidden="true" />Validasi file</button>
-          </form>
+          )}
 
-          {state.imports.map((job) => {
-            const errors = job.rows.flatMap((row) => row.errors);
-            return (
-              <article key={job.id} className="surface-card min-w-0 overflow-hidden">
-                <div className="flex flex-col justify-between gap-3 border-b border-border p-5 sm:flex-row sm:items-start">
-                  <div className="flex min-w-0 gap-3"><FileXls size={28} className="shrink-0 text-primary" aria-hidden="true" /><div className="min-w-0"><h2 className="break-words font-bold">{job.fileName}</h2><p className="text-xs text-muted-foreground">{job.resourceType}</p></div></div>
-                  <span className={job.status === "COMPLETED" || job.status === "AWAITING_APPROVAL" ? "status-badge status-verified" : job.status === "FAILED" ? "status-badge status-revision-requested" : "status-badge status-submitted"}>{job.status === "COMPLETED" ? "Selesai" : job.status === "AWAITING_APPROVAL" ? "Master data tersimpan" : job.status === "FAILED" ? "Validasi gagal" : "Siap dikonfirmasi"}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-                  <div className="bg-card p-4"><small className="text-muted-foreground">Total</small><b className="block text-xl">{job.totalRows}</b></div>
-                  <div className="bg-card p-4"><small className="text-muted-foreground">Valid</small><b className="block text-xl text-success">{job.validRows}</b></div>
-                  <div className="bg-card p-4"><small className="text-muted-foreground">Error</small><b className="block text-xl text-destructive">{job.errorRows}</b></div>
-                  <div className="bg-card p-4"><small className="text-muted-foreground">Duplikat</small><b className="block text-xl text-warning">{job.duplicateRows}</b></div>
-                </div>
-                {job.sections && job.sections.length > 0 && (
-                  <div className="border-t border-border p-5">
-                    <h3 className="font-bold">Preview per sheet</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">Create menambah record baru, update menaikkan versi record, dan unchanged tidak menulis ulang data.</p>
-                    <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                      {job.sections.map((section) => (
-                        <article key={section.name} className="rounded-lg border border-border p-3 text-sm">
-                          <div className="flex items-start justify-between gap-3"><b>{section.name}</b><span className={`status-badge ${section.errorRows > 0 ? "status-revision-requested" : "status-verified"}`}>{section.errorRows > 0 ? `${section.errorRows} error` : "Valid"}</span></div>
-                          <dl className="mt-3 grid grid-cols-3 gap-2 text-center"><div><dt className="text-xs text-muted-foreground">Create</dt><dd className="font-semibold tabular-nums">{section.createdRows ?? 0}</dd></div><div><dt className="text-xs text-muted-foreground">Update</dt><dd className="font-semibold tabular-nums">{section.updatedRows ?? 0}</dd></div><div><dt className="text-xs text-muted-foreground">Tetap</dt><dd className="font-semibold tabular-nums">{section.unchangedRows ?? 0}</dd></div></dl>
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {job.errorRows > 0 && (
-                  <div className="border-t border-border">
-                    <h3 className="flex items-center gap-2 px-5 pt-5 font-bold"><WarningCircle size={19} className="text-destructive" aria-hidden="true" />Daftar error</h3>
-                    <div className="divide-y divide-border md:hidden">
-                      {errors.map((error, index) => (
-                        <article key={`${error.rowNumber}-${index}`} className="p-4 text-sm">
-                          <div className="flex items-start justify-between gap-3"><p className="font-semibold">Baris {error.rowNumber}</p><code className="rounded bg-muted px-2 py-1 text-xs">{error.field}</code></div>
-                          <dl className="mt-3 space-y-3"><div><dt className="text-xs text-muted-foreground">Masalah</dt><dd className="mt-1 text-destructive">{error.problem}</dd></div><div><dt className="text-xs text-muted-foreground">Koreksi</dt><dd className="mt-1">{error.expectedCorrection}</dd></div></dl>
-                        </article>
-                      ))}
-                    </div>
-                    <div className="hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[680px] text-left text-sm"><thead className="text-xs uppercase text-muted-foreground"><tr><th className="px-5 py-3">Baris</th><th className="px-4 py-3">Field</th><th className="px-4 py-3">Masalah</th><th className="px-5 py-3">Koreksi</th></tr></thead><tbody>{errors.map((error, index) => <tr key={`${error.rowNumber}-${index}`} className="border-t border-border"><td className="px-5 py-3">{error.rowNumber}</td><td className="px-4 py-3 font-mono text-xs">{error.field}</td><td className="px-4 py-3 text-destructive">{error.problem}</td><td className="px-5 py-3">{error.expectedCorrection}</td></tr>)}</tbody></table>
-                    </div>
-                  </div>
-                )}
-                <div className="flex flex-col justify-between gap-3 border-t border-border p-5 sm:flex-row sm:items-center">
-                  <p className="text-xs text-muted-foreground">Hanya {job.validRows} baris valid yang akan ditulis. Baris error tetap ditolak.</p>
-                  {job.status === "READY_FOR_PREVIEW" && <button type="button" onClick={() => confirmImport(job.id, job.previewVersion)} disabled={job.validRows === 0 || job.errorRows > 0} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white disabled:opacity-50"><CheckCircle size={19} aria-hidden="true" />Konfirmasi master data</button>}
-                </div>
-              </article>
-            );
-          })}
-
-          {state.imports.length === 0 && <div className="surface-card p-8 text-center"><FileArrowUp size={32} className="mx-auto text-muted-foreground" aria-hidden="true" /><h2 className="mt-3 font-bold">Belum ada preview impor</h2><p className="mt-1 text-sm text-muted-foreground">Pilih file untuk menjalankan validasi pertama.</p></div>}
+          {step === 3 && activeJob && (
+            <section className="surface-card overflow-hidden" aria-labelledby="confirmation-heading">
+              <div className="border-b border-border p-5"><h2 id="confirmation-heading" className="text-lg font-semibold">{completed ? "Master data berhasil dibuat" : "Konfirmasi penulisan master data"}</h2><p className="mt-1 text-sm text-muted-foreground">{completed ? "Program, Kegiatan, Subkegiatan, Tolok Ukur, dan Indikator sudah tersedia di Master Data. Target, Pagu, Checklist, dan data operasional menunggu pengisian dari Satker dan Pimpinan." : "Periksa ringkasan berikut. Setelah dikonfirmasi, record baru dibuat dan record yang berubah memperoleh versi baru."}</p></div>
+              <div className="p-5">
+                {completed && <div role="status" aria-atomic="true" className="mb-5 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900"><CheckCircle size={22} weight="fill" className="shrink-0 text-success" aria-hidden="true" /><div><p className="font-semibold">Master data sudah dibuat</p><p className="mt-1">{activeJob.fileName} telah diproses. Status berikutnya: menunggu pengisian dari Satker dan Pimpinan.</p></div></div>}
+                <dl className="grid gap-3 rounded-lg bg-muted p-4 sm:grid-cols-3"><div><dt className="text-xs text-muted-foreground">Nama file</dt><dd className="mt-1 break-words font-semibold">{activeJob.fileName}</dd></div><div><dt className="text-xs text-muted-foreground">Baris valid</dt><dd className="mt-1 font-semibold tabular-nums">{activeJob.validRows}</dd></div><div><dt className="text-xs text-muted-foreground">Perubahan</dt><dd className="mt-1 font-semibold tabular-nums">{activeJob.sections?.reduce((sum, section) => sum + (section.createdRows ?? 0) + (section.updatedRows ?? 0), 0) ?? activeJob.validRows}</dd></div></dl>
+              </div>
+              <div className="flex flex-col-reverse justify-between gap-3 border-t border-border p-5 sm:flex-row sm:items-center">
+                {completed ? <button type="button" onClick={resetWizard} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-4 font-semibold transition-colors hover:bg-muted"><FileArrowUp size={18} aria-hidden="true" />Impor file lain</button> : <button type="button" onClick={() => setStep(2)} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-4 font-semibold transition-colors hover:bg-muted"><ArrowLeft size={18} aria-hidden="true" />Kembali ke preview</button>}
+                {completed ? <div className="flex flex-col gap-3 sm:flex-row"><Link href="/admin/imports/history" className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ClockCounterClockwise size={18} aria-hidden="true" />Lihat riwayat</Link><Link href="/admin/master-data" className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Database size={18} aria-hidden="true" />Lihat Master Data</Link></div> : <button type="button" onClick={confirm} disabled={busy === "confirm"} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60">{busy === "confirm" ? <SpinnerGap size={19} className="animate-spin" aria-hidden="true" /> : <CheckCircle size={19} aria-hidden="true" />}{busy === "confirm" ? "Menyimpan…" : "Konfirmasi & simpan master data"}</button>}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </AdminPage>

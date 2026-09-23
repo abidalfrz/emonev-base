@@ -64,6 +64,12 @@ stateDiagram-v2
 
 `VERIFIED` adalah status final workflow normal. Re-open merupakan exceptional transition untuk koreksi data resmi.
 
+Checklist monitoring mempunyai lifecycle konfigurasi terpisah `DRAFT → PUBLISHED` dan
+tidak menambah Submission Status. Pimpinan memiliki definisi checklist, sedangkan
+Satker dalam Organization Scope yang dituju melengkapi data dan mengonfirmasi butir.
+Konfirmasi hanya valid untuk versi data operasional saat itu; perubahan data atau
+`REVISION_REQUESTED` membatalkan konfirmasi dan mewajibkan konfirmasi ulang.
+
 ---
 
 ## 4. Definisi Status

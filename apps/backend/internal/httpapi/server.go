@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +100,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if path == "/api/v1/auth/me" && r.Method == http.MethodGet {
-		s.ok(w, map[string]any{"id": actor, "role": role, "organizationScopes": []string{"org-root"}})
+		user, _ := s.store.UserByID(actor)
+		s.ok(w, map[string]any{"id": actor, "role": role, "organizationScopes": user.OrganizationScopeIDs})
 		return
 	}
 
@@ -108,14 +110,24 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.masterData(w, r, role, actor)
 	case path == "/api/v1/admin/import-templates/full" && r.Method == http.MethodGet:
 		s.template(w, role)
-	case path == "/api/v1/admin/imports" && r.Method == http.MethodPost:
-		s.uploadImport(w, r, role, actor)
+	case path == "/api/v1/admin/imports":
+		if r.Method == http.MethodPost {
+			s.uploadImport(w, r, role, actor)
+		} else if r.Method == http.MethodGet {
+			s.listImports(w, r, role)
+		} else {
+			s.fail(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Endpoint tidak ditemukan.", nil)
+		}
 	case strings.HasPrefix(path, "/api/v1/admin/imports/"):
 		s.adminImport(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/admin/imports/"))
 	case strings.HasPrefix(path, "/api/v1/imports/"):
 		s.importSections(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/imports/"))
+	case path == "/api/v1/pimpinan/imports" && r.Method == http.MethodGet:
+		s.listOwnerImports(w, role, actor, domain.RolePimpinan)
 	case strings.HasPrefix(path, "/api/v1/pimpinan/imports/"):
 		s.ownerImport(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/pimpinan/imports/"), domain.RolePimpinan)
+	case path == "/api/v1/satker/imports" && r.Method == http.MethodGet:
+		s.listOwnerImports(w, role, actor, domain.RoleSatker)
 	case strings.HasPrefix(path, "/api/v1/satker/imports/"):
 		s.ownerImport(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/satker/imports/"), domain.RoleSatker)
 	case path == "/api/v1/pimpinan/budgets":
@@ -126,12 +138,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.checklists(w, r, role, actor)
 	case strings.HasPrefix(path, "/api/v1/pimpinan/checklists/"):
 		s.checklistDetail(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/pimpinan/checklists/"))
+	case path == "/api/v1/satker/checklists":
+		s.satkerChecklists(w, r, role, actor)
+	case strings.HasPrefix(path, "/api/v1/satker/checklists/"):
+		s.satkerChecklistDetail(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/satker/checklists/"))
 	case path == "/api/v1/pimpinan/budget-transfers/preview" && r.Method == http.MethodPost:
 		s.previewTransfer(w, r, role)
 	case path == "/api/v1/pimpinan/budget-transfers/confirm" && r.Method == http.MethodPost:
 		s.confirmTransfer(w, r, role, actor)
 	case path == "/api/v1/monitoring-items" && r.Method == http.MethodGet:
-		s.listMonitoring(w, r, role)
+		s.listMonitoring(w, r, role, actor)
 	case strings.HasPrefix(path, "/api/v1/monitoring-items/"):
 		s.monitoringDetail(w, r, role, actor, strings.TrimPrefix(path, "/api/v1/monitoring-items/"))
 	case strings.HasPrefix(path, "/api/v1/submissions/"):
@@ -212,18 +228,35 @@ func (s *Server) template(w http.ResponseWriter, role domain.Role) {
 		return
 	}
 	path := os.Getenv("IMPORT_TEMPLATE_PATH")
-	if path == "" {
-		path = "../../outputs/e-monev-implementation/e-monev-import-template.xlsx"
+	path = resolveImportTemplatePath(path)
+	unlock := s.store.RLock()
+	organizations := make(map[string]domain.Organization, len(s.store.Organizations))
+	masters := make(map[string]domain.MasterRecord, len(s.store.MasterRecords))
+	targets := cloneTargets(s.store.Targets)
+	budgets := cloneBudgets(s.store.Budgets)
+	checklists := cloneChecklists(s.store.Checklists)
+	monitoring := cloneMonitoring(s.store.Monitoring)
+	for id, item := range s.store.Organizations {
+		organizations[id] = item
 	}
-	file, err := os.Open(filepath.Clean(path))
+	for id, item := range s.store.MasterRecords {
+		masters[id] = item
+	}
+	unlock()
+
+	data, err := buildCurrentImportWorkbook(path, organizations, masters, time.Now(), importWorkbookData{targets: targets, budgets: budgets, checklists: checklists, monitoring: monitoring})
 	if err != nil {
-		s.fail(w, http.StatusNotFound, "TEMPLATE_NOT_FOUND", "Template belum dibuat. Jalankan generator workbook proyek.", nil)
+		if errors.Is(err, os.ErrNotExist) {
+			s.fail(w, http.StatusNotFound, "TEMPLATE_NOT_FOUND", "Template belum dibuat. Jalankan generator workbook proyek.", nil)
+			return
+		}
+		s.fail(w, http.StatusInternalServerError, "TEMPLATE_GENERATION_FAILED", "Template tidak dapat dibuat dari data aktif.", nil)
 		return
 	}
-	defer file.Close()
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", `attachment; filename="e-monev-import-template.xlsx"`)
-	_, _ = io.Copy(w, file)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
 }
 
 func (s *Server) masterData(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
@@ -295,7 +328,15 @@ func (s *Server) masterData(w http.ResponseWriter, r *http.Request, role domain.
 	for _, item := range s.store.MasterRecords {
 		masters = append(masters, item)
 	}
-	s.ok(w, map[string]any{"organizations": organizations, "masterRecords": masters})
+	targets := make([]domain.Target, 0, len(s.store.Targets))
+	for _, item := range s.store.Targets {
+		targets = append(targets, item)
+	}
+	budgets := make([]domain.Budget, 0, len(s.store.Budgets))
+	for _, item := range s.store.Budgets {
+		budgets = append(budgets, item)
+	}
+	s.ok(w, map[string]any{"organizations": organizations, "masterRecords": masters, "targets": targets, "budgets": budgets})
 }
 
 func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
@@ -345,7 +386,7 @@ func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domai
 		errorRows += section.ErrorRows
 	}
 	sum := sha256.Sum256(data)
-	job := domain.ImportJob{ID: store.ID("import"), ResourceType: resourceType, FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", TotalRows: totalRows, ValidRows: validRows, ErrorRows: errorRows, PreviewVersion: store.ID("preview"), Sections: sections, Rows: rows, CreatedBy: actor, CreatedAt: time.Now().UTC()}
+	job := domain.ImportJob{ID: store.ID("import"), ResourceType: resourceType, FileName: header.Filename, Checksum: hex.EncodeToString(sum[:]), Status: "READY_FOR_PREVIEW", TotalRows: totalRows, ValidRows: validRows, ErrorRows: errorRows, PreviewVersion: store.ID("preview"), Sections: sections, Rows: rows, Approvals: map[string]string{"ADMIN": "PENDING", "PIMPINAN": "PENDING"}, CreatedBy: actor, CreatedAt: time.Now().UTC()}
 	if validationErr != nil {
 		job.Status = "FAILED"
 	}
@@ -358,6 +399,68 @@ func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request, role domai
 		status = http.StatusUnprocessableEntity
 	}
 	s.write(w, status, envelope{Data: job, Meta: map[string]any{"requestId": w.Header().Get("X-Request-ID")}})
+}
+
+func (s *Server) listImports(w http.ResponseWriter, r *http.Request, role domain.Role) {
+	if role != domain.RoleAdmin {
+		s.forbidden(w)
+		return
+	}
+	page := 1
+	pageSize := 20
+	if value, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && value > 0 {
+		page = value
+	}
+	if value, err := strconv.Atoi(r.URL.Query().Get("pageSize")); err == nil && value > 0 && value <= 100 {
+		pageSize = value
+	}
+	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search")))
+	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+
+	unlock := s.store.RLock()
+	jobs := make([]domain.ImportJob, 0, len(s.store.Imports))
+	for _, job := range s.store.Imports {
+		if search != "" && !strings.Contains(strings.ToLower(job.FileName), search) {
+			continue
+		}
+		if statusFilter != "" && job.Status != statusFilter {
+			continue
+		}
+		job.Rows = nil
+		job.Sections = nil
+		jobs = append(jobs, job)
+	}
+	unlock()
+
+	sort.SliceStable(jobs, func(i, j int) bool {
+		if jobs[i].CreatedAt.Equal(jobs[j].CreatedAt) {
+			return jobs[i].ID > jobs[j].ID
+		}
+		return jobs[i].CreatedAt.After(jobs[j].CreatedAt)
+	})
+	totalItems := len(jobs)
+	totalPages := 0
+	if totalItems > 0 {
+		totalPages = (totalItems + pageSize - 1) / pageSize
+	}
+	start := (page - 1) * pageSize
+	if start > totalItems {
+		start = totalItems
+	}
+	end := start + pageSize
+	if end > totalItems {
+		end = totalItems
+	}
+	s.write(w, http.StatusOK, envelope{
+		Data: jobs[start:end],
+		Meta: map[string]any{
+			"requestId":  w.Header().Get("X-Request-ID"),
+			"page":       page,
+			"pageSize":   pageSize,
+			"totalItems": totalItems,
+			"totalPages": totalPages,
+		},
+	})
 }
 
 func (s *Server) adminImport(w http.ResponseWriter, r *http.Request, role domain.Role, actor, tail string) {
@@ -412,6 +515,10 @@ func (s *Server) adminImport(w http.ResponseWriter, r *http.Request, role domain
 				return
 			}
 			s.store.MasterRecords = working
+			if job.Approvals == nil {
+				job.Approvals = map[string]string{}
+			}
+			job.Approvals["ADMIN"] = "COMPLETED"
 			for i := range job.Sections {
 				if job.Sections[i].OwnerRole == domain.RoleAdmin {
 					job.Sections[i].Status = "COMPLETED"
@@ -466,23 +573,200 @@ func (s *Server) ownerImport(w http.ResponseWriter, r *http.Request, role domain
 		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Import tidak ditemukan.", nil)
 		return
 	}
-	allDone := true
-	for i := range job.Sections {
-		if job.Sections[i].OwnerRole == role {
-			job.Sections[i].Status = "COMPLETED"
+	store.NormalizeLegacyImportApprovals(&job, s.store.Organizations, s.store.Checklists)
+	var input struct {
+		PreviewVersion string `json:"previewVersion"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&input)
+	if input.PreviewVersion != job.PreviewVersion {
+		s.fail(w, 409, "CONCURRENCY_CONFLICT", "Preview import telah berubah.", nil)
+		return
+	}
+	owner, ownerFound := s.store.UserByID(actor)
+	if job.Status == "COMPLETED" {
+		alreadyDone := expected == domain.RolePimpinan && job.Approvals["PIMPINAN"] == "COMPLETED"
+		if expected == domain.RoleSatker && ownerFound {
+			for _, organizationID := range owner.OrganizationScopeIDs {
+				if job.Approvals["SATKER:"+organizationID] == "COMPLETED" {
+					alreadyDone = true
+				}
+			}
 		}
-		if job.Sections[i].Status != "COMPLETED" {
+		if alreadyDone {
+			s.ok(w, job)
+			return
+		}
+	}
+	if job.Status != "AWAITING_APPROVAL" {
+		s.fail(w, 422, "VALIDATION_FAILED", "Import tidak sedang menunggu approval.", nil)
+		return
+	}
+
+	var commitErr error
+	s.store.WithLock(func() {
+		job = s.store.Imports[id]
+		store.NormalizeLegacyImportApprovals(&job, s.store.Organizations, s.store.Checklists)
+		if job.Approvals == nil {
+			job.Approvals = map[string]string{}
+		}
+		if expected == domain.RolePimpinan {
+			if job.Approvals["ADMIN"] != "COMPLETED" {
+				commitErr = fmt.Errorf("master data Admin belum dikonfirmasi")
+				return
+			}
+			if job.Approvals["PIMPINAN"] != "COMPLETED" {
+				if err := validatePlanningStaging(job); err != nil {
+					commitErr = err
+					return
+				}
+				targets := cloneTargets(s.store.Targets)
+				budgets := cloneBudgets(s.store.Budgets)
+				monitoring := cloneMonitoring(s.store.Monitoring)
+				checklists := cloneChecklists(s.store.Checklists)
+				if err := commitPlanningRows(job.Rows, s.store.Organizations, s.store.MasterRecords, targets, budgets, monitoring, checklists, actor); err != nil {
+					commitErr = err
+					return
+				}
+				s.store.Targets, s.store.Budgets, s.store.Monitoring, s.store.Checklists = targets, budgets, monitoring, checklists
+				job.Approvals["PIMPINAN"] = "COMPLETED"
+				for _, organizationID := range checklistOrganizationIDs(job.Rows, checklists) {
+					job.Approvals["SATKER:"+organizationID] = "PENDING"
+				}
+			}
+		} else {
+			if !ownerFound {
+				commitErr = fmt.Errorf("pengguna Satker tidak ditemukan")
+				return
+			}
+			monitoring := cloneMonitoring(s.store.Monitoring)
+			checklists := cloneChecklists(s.store.Checklists)
+			hasAssignment := false
+			for _, organizationID := range owner.OrganizationScopeIDs {
+				key := "SATKER:" + organizationID
+				if _, assigned := job.Approvals[key]; !assigned {
+					continue
+				}
+				hasAssignment = true
+				if job.Approvals[key] == "COMPLETED" {
+					continue
+				}
+				if err := commitOperationalRows(job.Rows, organizationID, checklists, monitoring); err != nil {
+					commitErr = err
+					return
+				}
+				job.Approvals[key] = "COMPLETED"
+			}
+			if !hasAssignment {
+				commitErr = fmt.Errorf("import tidak ditugaskan ke scope Satker ini")
+				return
+			}
+			s.store.Monitoring, s.store.Checklists = monitoring, checklists
+		}
+		refreshImportProgress(&job)
+		s.store.Imports[id] = job
+		s.store.AddAudit(actor, "IMPORT_SECTION_APPROVED", "ImportJob", id, string(role)+" memproses data")
+	})
+	if commitErr != nil {
+		s.fail(w, 409, "IMPORT_COMMIT_FAILED", commitErr.Error(), nil)
+		return
+	}
+	s.ok(w, job)
+}
+
+func validatePlanningStaging(job domain.ImportJob) error {
+	expectedRows := 0
+	actualRows := 0
+	for _, section := range job.Sections {
+		if section.OwnerRole == domain.RolePimpinan {
+			expectedRows += section.TotalRows
+		}
+	}
+	for _, row := range job.Rows {
+		if row.Sheet == "Target" || row.Sheet == "Pagu" || row.Sheet == "Checklist" || row.Sheet == "Checklist_Item" {
+			actualRows++
+		}
+	}
+	if expectedRows > actualRows {
+		return fmt.Errorf("staging workbook lama tidak lengkap (%d dari %d baris perencanaan tersedia); unggah ulang file XLSX agar Target, Pagu, Checklist, dan Monitoring Item dapat dibuat", actualRows, expectedRows)
+	}
+	return nil
+}
+
+func (s *Server) listOwnerImports(w http.ResponseWriter, role domain.Role, actor string, expected domain.Role) {
+	if role != expected {
+		s.forbidden(w)
+		return
+	}
+	user, _ := s.store.UserByID(actor)
+	unlocks := s.store.RLock()
+	jobs := make([]domain.ImportJob, 0, len(s.store.Imports))
+	for _, job := range s.store.Imports {
+		if job.Status != "AWAITING_APPROVAL" && job.Status != "COMPLETED" {
+			continue
+		}
+		store.NormalizeLegacyImportApprovals(&job, s.store.Organizations, s.store.Checklists)
+		if expected == domain.RolePimpinan {
+			if job.Approvals["ADMIN"] != "COMPLETED" {
+				continue
+			}
+		} else {
+			matched := false
+			for _, organizationID := range user.OrganizationScopeIDs {
+				if _, ok := job.Approvals["SATKER:"+organizationID]; ok {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		job.Rows = nil
+		jobs = append(jobs, job)
+	}
+	unlocks()
+	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt.After(jobs[j].CreatedAt) })
+	s.write(w, http.StatusOK, envelope{Data: jobs, Meta: map[string]any{"requestId": w.Header().Get("X-Request-ID"), "page": 1, "pageSize": len(jobs), "totalItems": len(jobs), "totalPages": 1}})
+}
+
+func refreshImportProgress(job *domain.ImportJob) {
+	allDone := true
+	for _, status := range job.Approvals {
+		if status != "COMPLETED" {
 			allDone = false
+			break
+		}
+	}
+	for index := range job.Sections {
+		switch job.Sections[index].OwnerRole {
+		case domain.RoleAdmin:
+			if job.Approvals["ADMIN"] == "COMPLETED" {
+				job.Sections[index].Status = "COMPLETED"
+			}
+		case domain.RolePimpinan:
+			if job.Approvals["PIMPINAN"] == "COMPLETED" {
+				job.Sections[index].Status = "COMPLETED"
+			}
+		case domain.RoleSatker:
+			complete, found := true, false
+			for key, status := range job.Approvals {
+				if strings.HasPrefix(key, "SATKER:") {
+					found = true
+					complete = complete && status == "COMPLETED"
+				}
+			}
+			if found && complete {
+				job.Sections[index].Status = "COMPLETED"
+			} else {
+				job.Sections[index].Status = "AWAITING_APPROVAL"
+			}
 		}
 	}
 	if allDone {
 		job.Status = "COMPLETED"
+	} else {
+		job.Status = "AWAITING_APPROVAL"
 	}
-	s.store.WithLock(func() {
-		s.store.Imports[id] = job
-		s.store.AddAudit(actor, "IMPORT_SECTION_APPROVED", "ImportJob", id, string(role))
-	})
-	s.ok(w, job)
 }
 
 func (s *Server) budgets(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
@@ -572,16 +856,16 @@ func (s *Server) checklists(w http.ResponseWriter, r *http.Request, role domain.
 	}
 	if r.Method == http.MethodGet {
 		defer s.store.RLock()()
-		rows := []domain.Checklist{}
+		rows := []map[string]any{}
 		for _, v := range s.store.Checklists {
-			rows = append(rows, v)
+			rows = append(rows, s.checklistView(v))
 		}
 		s.ok(w, rows)
 		return
 	}
 	if r.Method == http.MethodPost {
 		var c domain.Checklist
-		if json.NewDecoder(r.Body).Decode(&c) != nil || c.Code == "" || c.PeriodID == "" {
+		if json.NewDecoder(r.Body).Decode(&c) != nil || c.Code == "" || c.Title == "" || c.OrganizationID == "" || c.FiscalYearID == "" || c.PeriodID == "" {
 			s.fail(w, 422, "VALIDATION_FAILED", "Checklist tidak valid.", nil)
 			return
 		}
@@ -595,7 +879,7 @@ func (s *Server) checklists(w http.ResponseWriter, r *http.Request, role domain.
 			s.store.Checklists[c.ID] = c
 			s.store.AddAudit(actor, "CHECKLIST_CREATED", "Checklist", c.ID, "")
 		})
-		s.write(w, 201, envelope{Data: c})
+		s.write(w, 201, envelope{Data: s.checklistView(c)})
 		return
 	}
 	s.fail(w, 405, "METHOD_NOT_ALLOWED", "Method tidak didukung.", nil)
@@ -605,16 +889,88 @@ func (s *Server) checklistDetail(w http.ResponseWriter, r *http.Request, role do
 		s.forbidden(w)
 		return
 	}
-	parts := strings.Split(tail, "/")
+	parts := strings.Split(strings.Trim(tail, "/"), "/")
 	c, ok := s.store.Checklists[parts[0]]
 	if !ok {
 		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Checklist tidak ditemukan.", nil)
 		return
 	}
+	if len(parts) == 1 && r.Method == http.MethodGet {
+		defer s.store.RLock()()
+		s.ok(w, s.checklistView(c))
+		return
+	}
+	if len(parts) == 1 && r.Method == http.MethodPut {
+		if c.Status != "DRAFT" {
+			s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Checklist yang sudah diterbitkan tidak dapat diubah.", nil)
+			return
+		}
+		var input domain.Checklist
+		if json.NewDecoder(r.Body).Decode(&input) != nil || input.Version != c.Version || input.Title == "" || input.OrganizationID == "" || input.PeriodID == "" {
+			s.fail(w, 422, "VALIDATION_FAILED", "Checklist tidak valid atau versinya telah berubah.", nil)
+			return
+		}
+		input.ID, input.Code, input.Status, input.Version = c.ID, c.Code, "DRAFT", c.Version+1
+		for i := range input.Items {
+			if input.Items[i].ID == "" {
+				input.Items[i].ID = store.ID("checklist-item")
+			}
+		}
+		s.store.WithLock(func() {
+			s.store.Checklists[c.ID] = input
+			s.store.AddAudit(actor, "CHECKLIST_DRAFT_UPDATED", "Checklist", c.ID, "")
+		})
+		s.ok(w, input)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "publish" && r.Method == http.MethodPost {
+		if c.Status != "DRAFT" {
+			s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Checklist sudah diterbitkan.", nil)
+			return
+		}
 		if len(c.Items) == 0 {
 			s.fail(w, 422, "VALIDATION_FAILED", "Checklist minimal memiliki satu item.", nil)
 			return
+		}
+		seen := map[string]bool{}
+		for i := range c.Items {
+			item := &c.Items[i]
+			if item.MonitoringItemID == "" {
+				for id, monitoring := range s.store.Monitoring {
+					if monitoring.OrganizationID == c.OrganizationID && monitoring.FiscalYearID == c.FiscalYearID && monitoring.PeriodID == c.PeriodID && monitoring.ActivityCode == item.ActivityCode && monitoring.SubactivityCode == item.SubactivityCode && monitoring.IndicatorCode == item.IndicatorCode {
+						if item.MonitoringItemID != "" {
+							s.fail(w, 422, "VALIDATION_FAILED", "Butir checklist memiliki lebih dari satu kandidat Monitoring Item.", nil)
+							return
+						}
+						item.MonitoringItemID = id
+					}
+				}
+			}
+			monitoring, exists := s.store.Monitoring[item.MonitoringItemID]
+			if !exists || monitoring.OrganizationID != c.OrganizationID || monitoring.FiscalYearID != c.FiscalYearID || monitoring.PeriodID != c.PeriodID {
+				s.fail(w, 422, "VALIDATION_FAILED", "Butir checklist harus menunjuk Monitoring Item pada OPD, tahun, dan periode yang sama.", nil)
+				return
+			}
+			if seen[item.MonitoringItemID] {
+				s.fail(w, 409, "RESOURCE_ALREADY_EXISTS", "Monitoring Item tidak boleh ditugaskan dua kali dalam checklist yang sama.", nil)
+				return
+			}
+			seen[item.MonitoringItemID] = true
+			if !item.RequirePerformance && !item.RequireFinancial && !item.RequireHPS && !item.RequireOffers && !item.RequireEvidence {
+				s.fail(w, 422, "VALIDATION_FAILED", "Setiap butir harus mempunyai minimal satu persyaratan.", nil)
+				return
+			}
+			for _, other := range s.store.Checklists {
+				if other.ID == c.ID || other.Status != "PUBLISHED" || other.OrganizationID != c.OrganizationID || other.FiscalYearID != c.FiscalYearID || other.PeriodID != c.PeriodID {
+					continue
+				}
+				for _, otherItem := range other.Items {
+					if otherItem.MonitoringItemID == item.MonitoringItemID {
+						s.fail(w, 409, "RESOURCE_ALREADY_EXISTS", "Monitoring Item sudah ada pada checklist aktif lain.", nil)
+						return
+					}
+				}
+			}
 		}
 		c.Status = "PUBLISHED"
 		c.Version++
@@ -622,22 +978,257 @@ func (s *Server) checklistDetail(w http.ResponseWriter, r *http.Request, role do
 			s.store.Checklists[c.ID] = c
 			s.store.AddAudit(actor, "CHECKLIST_PUBLISHED", "Checklist", c.ID, "")
 		})
-		s.ok(w, c)
+		s.ok(w, s.checklistView(c))
 		return
 	}
 	s.fail(w, 404, "RESOURCE_NOT_FOUND", "Aksi Checklist tidak ditemukan.", nil)
 }
 
-func (s *Server) listMonitoring(w http.ResponseWriter, r *http.Request, role domain.Role) {
+func (s *Server) scopeContains(actor, organizationID string) bool {
+	user, ok := s.store.UserByID(actor)
+	if !ok {
+		return false
+	}
+	return containsScope(user.OrganizationScopeIDs, organizationID)
+}
+
+func containsScope(scopes []string, organizationID string) bool {
+	for _, id := range scopes {
+		if id == organizationID || id == "org-root" {
+			return true
+		}
+	}
+	return false
+}
+
+func confirmationKey(checklistID, itemID string) string { return checklistID + ":" + itemID }
+
+func checklistReadiness(item domain.ChecklistItem, monitoring domain.MonitoringItem, confirmation domain.ChecklistConfirmation, hasConfirmation bool) (string, []string) {
+	unmet := []string{}
+	if item.RequirePerformance && strings.TrimSpace(monitoring.Realization.Performance) == "" {
+		unmet = append(unmet, "Realisasi kinerja belum diisi")
+	}
+	if item.RequireFinancial && monitoring.Realization.Financial < 0 {
+		unmet = append(unmet, "Realisasi keuangan belum valid")
+	}
+	if item.RequireHPS && len(monitoring.Packages) == 0 {
+		unmet = append(unmet, "HPS belum tersedia")
+	}
+	if item.RequireOffers {
+		selected := false
+		for _, p := range monitoring.Packages {
+			for _, o := range p.Offers {
+				if o.Selected {
+					selected = true
+				}
+			}
+		}
+		if !selected {
+			unmet = append(unmet, "Penawaran terpilih belum tersedia")
+		}
+	}
+	if item.RequireEvidence {
+		uploaded := false
+		for _, evidence := range monitoring.Evidences {
+			if evidence.Status == "UPLOADED" {
+				uploaded = true
+			}
+		}
+		if !uploaded {
+			unmet = append(unmet, "Bukti dukung belum tersedia")
+		}
+	}
+	if len(unmet) > 0 {
+		return "BLOCKED", unmet
+	}
+	if hasConfirmation && confirmation.Confirmed && confirmation.OperationalVersion == monitoring.OperationalVersion {
+		return "CONFIRMED", []string{}
+	}
+	return "READY_TO_CONFIRM", []string{}
+}
+
+func (s *Server) checklistView(c domain.Checklist) map[string]any {
+	items := make([]map[string]any, 0, len(c.Items))
+	confirmed, required := 0, 0
+	for _, item := range c.Items {
+		monitoring, exists := s.store.Monitoring[item.MonitoringItemID]
+		confirmation, hasConfirmation := s.store.ChecklistConfirmations[confirmationKey(c.ID, item.ID)]
+		readiness, unmet := "BLOCKED", []string{"Monitoring Item tidak ditemukan"}
+		if exists {
+			readiness, unmet = checklistReadiness(item, monitoring, confirmation, hasConfirmation)
+		}
+		if item.Required {
+			required++
+			if readiness == "CONFIRMED" {
+				confirmed++
+			}
+		}
+		var submissionStatus any
+		if exists {
+			submissionStatus = monitoring.Status
+		}
+		items = append(items, map[string]any{"id": item.ID, "monitoringItemId": item.MonitoringItemID, "activityCode": item.ActivityCode, "subactivityCode": item.SubactivityCode, "indicatorCode": item.IndicatorCode, "required": item.Required, "requirePerformance": item.RequirePerformance, "requireFinancial": item.RequireFinancial, "requireHps": item.RequireHPS, "requireOffers": item.RequireOffers, "requireEvidence": item.RequireEvidence, "readiness": readiness, "unmetRequirements": unmet, "submissionStatus": submissionStatus, "confirmation": func() any {
+			if !hasConfirmation {
+				return nil
+			}
+			return confirmation
+		}()})
+	}
+	progressStatus := "NOT_STARTED"
+	if confirmed > 0 {
+		progressStatus = "IN_PROGRESS"
+	}
+	if required > 0 && confirmed == required {
+		progressStatus = "COMPLETE"
+	}
+	return map[string]any{"id": c.ID, "code": c.Code, "title": c.Title, "organizationId": c.OrganizationID, "fiscalYearId": c.FiscalYearID, "periodId": c.PeriodID, "dueAt": c.DueAt, "status": c.Status, "items": items, "version": c.Version, "completedItems": confirmed, "totalItems": required, "progressStatus": progressStatus, "isOverdue": c.Status == "PUBLISHED" && time.Now().UTC().After(c.DueAt) && progressStatus != "COMPLETE"}
+}
+
+func (s *Server) satkerChecklists(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
+	if role != domain.RoleSatker {
+		s.forbidden(w)
+		return
+	}
+	if r.Method != http.MethodGet {
+		s.fail(w, 405, "METHOD_NOT_ALLOWED", "Method tidak didukung.", nil)
+		return
+	}
+	user, _ := s.store.UserByID(actor)
+	defer s.store.RLock()()
+	rows := []map[string]any{}
+	for _, c := range s.store.Checklists {
+		if c.Status == "PUBLISHED" && containsScope(user.OrganizationScopeIDs, c.OrganizationID) {
+			rows = append(rows, s.checklistView(c))
+		}
+	}
+	s.ok(w, rows)
+}
+
+func (s *Server) satkerChecklistDetail(w http.ResponseWriter, r *http.Request, role domain.Role, actor, tail string) {
+	if role != domain.RoleSatker {
+		s.forbidden(w)
+		return
+	}
+	parts := strings.Split(strings.Trim(tail, "/"), "/")
+	c, ok := s.store.Checklists[parts[0]]
+	if !ok || c.Status != "PUBLISHED" {
+		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Checklist tidak ditemukan.", nil)
+		return
+	}
+	if !s.scopeContains(actor, c.OrganizationID) {
+		s.forbidden(w)
+		return
+	}
+	if len(parts) == 1 && r.Method == http.MethodGet {
+		defer s.store.RLock()()
+		s.ok(w, s.checklistView(c))
+		return
+	}
+	if len(parts) == 4 && parts[1] == "items" && parts[3] == "confirmation" && r.Method == http.MethodPut {
+		var target *domain.ChecklistItem
+		for i := range c.Items {
+			if c.Items[i].ID == parts[2] {
+				target = &c.Items[i]
+			}
+		}
+		if target == nil {
+			s.fail(w, 404, "RESOURCE_NOT_FOUND", "Butir checklist tidak ditemukan.", nil)
+			return
+		}
+		monitoring, exists := s.store.Monitoring[target.MonitoringItemID]
+		if !exists || !s.scopeContains(actor, monitoring.OrganizationID) {
+			s.forbidden(w)
+			return
+		}
+		var input struct {
+			Confirmed bool `json:"confirmed"`
+			Version   int  `json:"version"`
+		}
+		if json.NewDecoder(r.Body).Decode(&input) != nil {
+			s.fail(w, 422, "VALIDATION_FAILED", "Konfirmasi tidak valid.", nil)
+			return
+		}
+		isEditable := monitoring.Status == "DRAFT" || monitoring.Status == "REVISION_REQUESTED"
+		isLateConfirmation := input.Confirmed && (monitoring.Status == "SUBMITTED" || monitoring.Status == "RESUBMITTED")
+		if !isEditable && !isLateConfirmation {
+			s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Konfirmasi hanya dapat diubah saat laporan masih diedit; laporan yang sudah dikirim hanya dapat menyelesaikan konfirmasi yang tertinggal.", nil)
+			return
+		}
+		key := confirmationKey(c.ID, target.ID)
+		current, hasCurrent := s.store.ChecklistConfirmations[key]
+		if hasCurrent && input.Version != current.Version {
+			s.fail(w, 409, "CONCURRENCY_CONFLICT", "Konfirmasi telah berubah.", nil)
+			return
+		}
+		if !hasCurrent && input.Version != 0 {
+			s.fail(w, 409, "CONCURRENCY_CONFLICT", "Konfirmasi telah berubah.", nil)
+			return
+		}
+		if input.Confirmed {
+			readiness, unmet := checklistReadiness(*target, monitoring, current, hasCurrent)
+			if readiness == "BLOCKED" {
+				s.fail(w, 422, "VALIDATION_FAILED", "Lengkapi data operasional sebelum mengonfirmasi.", unmet)
+				return
+			}
+			next := domain.ChecklistConfirmation{ChecklistID: c.ID, ChecklistItemID: target.ID, MonitoringItemID: monitoring.ID, OrganizationID: c.OrganizationID, Confirmed: true, ConfirmedBy: actor, ConfirmedAt: time.Now().UTC(), OperationalVersion: monitoring.OperationalVersion, Version: current.Version + 1}
+			s.store.WithLock(func() {
+				s.store.ChecklistConfirmations[key] = next
+				s.store.AddAudit(actor, "CHECKLIST_ITEM_CONFIRMED", "ChecklistItem", target.ID, "")
+			})
+		} else {
+			s.store.WithLock(func() {
+				delete(s.store.ChecklistConfirmations, key)
+				s.store.AddAudit(actor, "CHECKLIST_ITEM_UNCONFIRMED", "ChecklistItem", target.ID, "")
+			})
+		}
+		s.ok(w, s.checklistView(c))
+		return
+	}
+	s.fail(w, 404, "RESOURCE_NOT_FOUND", "Aksi Checklist tidak ditemukan.", nil)
+}
+
+func (s *Server) listMonitoring(w http.ResponseWriter, r *http.Request, role domain.Role, actor string) {
+	user, _ := s.store.UserByID(actor)
 	defer s.store.RLock()()
 	rows := []map[string]any{}
 	for _, v := range s.store.Monitoring {
-		if role == domain.RoleSatker && v.OrganizationID != "org-health" {
+		if (role == domain.RoleSatker || role == domain.RolePimpinan) && !containsScope(user.OrganizationScopeIDs, v.OrganizationID) {
 			continue
 		}
-		rows = append(rows, map[string]any{"item": v, "worklistState": domain.DeriveWorklistState(v), "remainingBudget": domain.RemainingBudget(v)})
+		rows = append(rows, s.monitoringRuntimeView(v))
 	}
 	s.ok(w, rows)
+}
+
+func (s *Server) monitoringRuntimeView(item domain.MonitoringItem) map[string]any {
+	organizationName, organizationCode := item.OrganizationID, ""
+	if organization, ok := s.store.Organizations[item.OrganizationID]; ok {
+		organizationName, organizationCode = organization.Name, organization.Code
+	}
+	submittedBy, submittedAt := "", ""
+	for _, event := range s.store.Audit {
+		if event.EntityType != "Submission" || event.EntityID != item.SubmissionID || (event.Action != "SUBMISSION_SUBMITTED" && event.Action != "SUBMISSION_RESUBMITTED") {
+			continue
+		}
+		submittedBy, submittedAt = event.Actor, event.OccurredAt.Format(time.RFC3339)
+		for _, user := range s.store.Users {
+			if user.ID == event.Actor {
+				submittedBy = user.Name
+				break
+			}
+		}
+		break
+	}
+	return map[string]any{
+		"item":             item,
+		"target":           monitoringTarget(s.store.Targets, item),
+		"worklistState":    domain.DeriveWorklistState(item),
+		"remainingBudget":  domain.RemainingBudget(item),
+		"organizationName": organizationName,
+		"organizationCode": organizationCode,
+		"submittedBy":      submittedBy,
+		"submittedAt":      submittedAt,
+	}
 }
 
 func (s *Server) monitoringDetail(w http.ResponseWriter, r *http.Request, role domain.Role, actor, tail string) {
@@ -648,12 +1239,13 @@ func (s *Server) monitoringDetail(w http.ResponseWriter, r *http.Request, role d
 		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Monitoring Item tidak ditemukan.", nil)
 		return
 	}
-	if role == domain.RoleSatker && item.OrganizationID != "org-health" {
+	if (role == domain.RoleSatker || role == domain.RolePimpinan) && !s.scopeContains(actor, item.OrganizationID) {
 		s.forbidden(w)
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodGet {
-		s.ok(w, map[string]any{"item": item, "remainingBudget": domain.RemainingBudget(item)})
+		defer s.store.RLock()()
+		s.ok(w, s.monitoringRuntimeView(item))
 		return
 	}
 	if len(parts) == 2 && parts[1] == "realization-draft" && r.Method == http.MethodPut {
@@ -664,11 +1256,42 @@ func (s *Server) monitoringDetail(w http.ResponseWriter, r *http.Request, role d
 		s.packages(w, r, role, actor, item)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "evidences" && r.Method == http.MethodPost {
+		s.addEvidence(w, r, role, actor, item)
+		return
+	}
+	if len(parts) == 3 && parts[1] == "evidences" && r.Method == http.MethodDelete {
+		s.removeEvidence(w, r, role, actor, item, parts[2])
+		return
+	}
 	if len(parts) >= 4 && parts[1] == "packages" && parts[3] == "offers" {
 		s.offers(w, r, role, actor, item, parts[2])
 		return
 	}
 	s.fail(w, 404, "RESOURCE_NOT_FOUND", "Aksi Monitoring Item tidak ditemukan.", nil)
+}
+
+func monitoringTarget(targets map[string]domain.Target, item domain.MonitoringItem) *domain.Target {
+	for _, target := range targets {
+		if target.OrganizationID == item.OrganizationID &&
+			strings.EqualFold(target.IndicatorCode, item.IndicatorCode) &&
+			target.FiscalYearID == item.FiscalYearID &&
+			target.PeriodID == item.PeriodID &&
+			target.Dimension == "PERFORMANCE" {
+			copy := target
+			return &copy
+		}
+	}
+	return nil
+}
+
+func (s *Server) invalidateChecklistConfirmationsLocked(monitoringItemID, actor string) {
+	for key, confirmation := range s.store.ChecklistConfirmations {
+		if confirmation.MonitoringItemID == monitoringItemID {
+			delete(s.store.ChecklistConfirmations, key)
+			s.store.AddAudit(actor, "CHECKLIST_ITEM_CONFIRMATION_INVALIDATED", "ChecklistItem", confirmation.ChecklistItemID, "Data operasional berubah")
+		}
+	}
 }
 
 func (s *Server) saveDraft(w http.ResponseWriter, r *http.Request, role domain.Role, actor string, item domain.MonitoringItem) {
@@ -706,8 +1329,10 @@ func (s *Server) saveDraft(w http.ResponseWriter, r *http.Request, role domain.R
 	item.Realization.Cause = in.Cause
 	item.Realization.FollowUpPlan = in.FollowUpPlan
 	item.Realization.Version++
+	item.OperationalVersion++
 	s.store.WithLock(func() {
 		s.store.Monitoring[item.ID] = item
+		s.invalidateChecklistConfirmationsLocked(item.ID, actor)
 		s.store.AddAudit(actor, "REALIZATION_DRAFT_SAVED", "Realization", item.Realization.ID, "")
 	})
 	s.ok(w, item)
@@ -735,8 +1360,10 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request, role domain.Ro
 	p.MonitoringItemID = item.ID
 	p.Version = 1
 	item.Packages = append(item.Packages, p)
+	item.OperationalVersion++
 	s.store.WithLock(func() {
 		s.store.Monitoring[item.ID] = item
+		s.invalidateChecklistConfirmationsLocked(item.ID, actor)
 		s.store.AddAudit(actor, "PACKAGE_CREATED", "ProcurementPackage", p.ID, "")
 	})
 	s.write(w, 201, envelope{Data: p})
@@ -773,11 +1400,123 @@ func (s *Server) offers(w http.ResponseWriter, r *http.Request, role domain.Role
 	}
 	item.Packages[idx].Offers = append(item.Packages[idx].Offers, o)
 	item.Packages[idx].Version++
+	item.OperationalVersion++
 	s.store.WithLock(func() {
 		s.store.Monitoring[item.ID] = item
+		s.invalidateChecklistConfirmationsLocked(item.ID, actor)
 		s.store.AddAudit(actor, "OFFER_CREATED", "Offer", o.ID, "")
 	})
 	s.write(w, 201, envelope{Data: o})
+}
+
+func (s *Server) addEvidence(w http.ResponseWriter, r *http.Request, role domain.Role, actor string, item domain.MonitoringItem) {
+	if role != domain.RoleSatker {
+		s.forbidden(w)
+		return
+	}
+	if item.Status != "DRAFT" && item.Status != "REVISION_REQUESTED" {
+		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Bukti tidak dapat diubah pada status ini.", nil)
+		return
+	}
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		s.fail(w, 422, "VALIDATION_FAILED", "Upload bukti tidak valid atau melebihi 10 MB.", nil)
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		s.fail(w, 422, "VALIDATION_FAILED", "File bukti wajib diunggah.", nil)
+		return
+	}
+	defer file.Close()
+	if header.Size > 10<<20 {
+		s.fail(w, 422, "VALIDATION_FAILED", "Ukuran bukti maksimal 10 MB.", nil)
+		return
+	}
+	buffer := make([]byte, 512)
+	n, _ := file.Read(buffer)
+	contentType := http.DetectContentType(buffer[:n])
+	allowed := contentType == "application/pdf" || contentType == "image/jpeg" || contentType == "image/png"
+	if !allowed {
+		s.fail(w, 422, "VALIDATION_FAILED", "Bukti harus berformat PDF, JPG, atau PNG.", nil)
+		return
+	}
+	evidenceID := store.ID("evidence")
+	extension := strings.ToLower(filepath.Ext(header.Filename))
+	storageKey := evidenceID + extension
+	storageRoot := os.Getenv("EVIDENCE_STORAGE_PATH")
+	if storageRoot == "" {
+		storageRoot = filepath.Join(os.TempDir(), "emonev-evidence")
+	}
+	if err := os.MkdirAll(storageRoot, 0o750); err != nil {
+		s.fail(w, 500, "EVIDENCE_STORAGE_FAILED", "Penyimpanan bukti tidak tersedia.", nil)
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		s.fail(w, 500, "EVIDENCE_STORAGE_FAILED", "Bukti tidak dapat diproses.", nil)
+		return
+	}
+	destination, err := os.OpenFile(filepath.Join(storageRoot, storageKey), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o640)
+	if err != nil {
+		s.fail(w, 500, "EVIDENCE_STORAGE_FAILED", "Bukti tidak dapat disimpan.", nil)
+		return
+	}
+	_, copyErr := io.Copy(destination, file)
+	closeErr := destination.Close()
+	if copyErr != nil || closeErr != nil {
+		_ = os.Remove(filepath.Join(storageRoot, storageKey))
+		s.fail(w, 500, "EVIDENCE_STORAGE_FAILED", "Bukti tidak dapat disimpan.", nil)
+		return
+	}
+	evidence := domain.Evidence{ID: evidenceID, MonitoringItemID: item.ID, Name: filepath.Base(header.Filename), Size: header.Size, Type: contentType, Status: "UPLOADED", StorageKey: storageKey}
+	item.Evidences = append(item.Evidences, evidence)
+	item.OperationalVersion++
+	s.store.WithLock(func() {
+		s.store.Monitoring[item.ID] = item
+		s.invalidateChecklistConfirmationsLocked(item.ID, actor)
+		s.store.AddAudit(actor, "EVIDENCE_UPLOADED", "Evidence", evidence.ID, "")
+	})
+	s.write(w, 201, envelope{Data: evidence})
+}
+
+func (s *Server) removeEvidence(w http.ResponseWriter, r *http.Request, role domain.Role, actor string, item domain.MonitoringItem, evidenceID string) {
+	if role != domain.RoleSatker {
+		s.forbidden(w)
+		return
+	}
+	if item.Status != "DRAFT" && item.Status != "REVISION_REQUESTED" {
+		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Bukti tidak dapat diubah pada status ini.", nil)
+		return
+	}
+	found := false
+	storageKey := ""
+	next := item.Evidences[:0]
+	for _, evidence := range item.Evidences {
+		if evidence.ID == evidenceID {
+			found = true
+			storageKey = evidence.StorageKey
+			continue
+		}
+		next = append(next, evidence)
+	}
+	if !found {
+		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Bukti tidak ditemukan.", nil)
+		return
+	}
+	item.Evidences = next
+	item.OperationalVersion++
+	if storageKey != "" {
+		storageRoot := os.Getenv("EVIDENCE_STORAGE_PATH")
+		if storageRoot == "" {
+			storageRoot = filepath.Join(os.TempDir(), "emonev-evidence")
+		}
+		_ = os.Remove(filepath.Join(storageRoot, filepath.Base(storageKey)))
+	}
+	s.store.WithLock(func() {
+		s.store.Monitoring[item.ID] = item
+		s.invalidateChecklistConfirmationsLocked(item.ID, actor)
+		s.store.AddAudit(actor, "EVIDENCE_DELETED", "Evidence", evidenceID, "")
+	})
+	s.write(w, 204, envelope{})
 }
 
 func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role domain.Role, actor, tail string) {
@@ -796,6 +1535,10 @@ func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role d
 	}
 	if !found {
 		s.fail(w, 404, "RESOURCE_NOT_FOUND", "Submission tidak ditemukan.", nil)
+		return
+	}
+	if (role == domain.RoleSatker || role == domain.RolePimpinan) && !s.scopeContains(actor, item.OrganizationID) {
+		s.forbidden(w)
 		return
 	}
 	action := parts[1]
@@ -825,10 +1568,36 @@ func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role d
 		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Transisi workflow tidak diizinkan.", nil)
 		return
 	}
+	if action == "submit" || action == "resubmit" {
+		if monitoringTarget(s.store.Targets, item) == nil {
+			s.fail(w, 422, "TARGET_NOT_FOUND", "Target baseline belum tersedia untuk OPD, indikator, tahun, dan periode Monitoring Item ini.", nil)
+			return
+		}
+		for _, checklist := range s.store.Checklists {
+			for _, checklistItem := range checklist.Items {
+				if !checklistItem.Required || checklistItem.MonitoringItemID != item.ID {
+					continue
+				}
+				if checklist.Status != "PUBLISHED" {
+					s.fail(w, 422, "CHECKLIST_NOT_PUBLISHED", "Checklist Pimpinan belum diterbitkan. Minta Pimpinan menerbitkan checklist sebelum mengirim laporan.", nil)
+					return
+				}
+				confirmation, ok := s.store.ChecklistConfirmations[confirmationKey(checklist.ID, checklistItem.ID)]
+				readiness, unmet := checklistReadiness(checklistItem, item, confirmation, ok)
+				if readiness != "CONFIRMED" {
+					s.fail(w, 422, "CHECKLIST_NOT_CONFIRMED", "Konfirmasi checklist wajib diselesaikan sebelum mengirim laporan.", unmet)
+					return
+				}
+			}
+		}
+	}
 	item.Status = next
 	item.Realization.Status = next
 	s.store.WithLock(func() {
 		s.store.Monitoring[item.ID] = item
+		if next == "REVISION_REQUESTED" {
+			s.invalidateChecklistConfirmationsLocked(item.ID, actor)
+		}
 		s.store.AddAudit(actor, "SUBMISSION_"+next, "Submission", item.SubmissionID, "")
 	})
 	s.ok(w, item)
