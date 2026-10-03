@@ -52,11 +52,16 @@ mengunduh snapshot baru.
 ## Invariant transaksi
 
 - `HPS <= Pagu tersedia`.
+- HPS dibandingkan dengan Pagu aktif, bukan Pagu dikurangi Realisasi; HPS dan
+  Realisasi adalah kontrol yang berbeda.
 - Penawaran di atas HPS menghasilkan warning, bukan Financial Actual.
 - `Realisasi <= Pagu versi yang direferensikan`.
 - Pergeseran sumber dan tujuan harus balance; source-after tidak boleh negatif atau lebih kecil dari Realisasi yang sudah tercatat.
 - Preview pergeseran menjadi kedaluwarsa jika salah satu versi Pagu berubah sebelum konfirmasi.
 - Review Pimpinan hanya mengubah status. Pimpinan tidak boleh mengedit Actual milik Satker.
+- Import operasional identik tidak menaikkan versi. Perubahan hanya dapat dikomit
+  pada status `DRAFT` atau `REVISION_REQUESTED` dan membatalkan konfirmasi
+  Checklist lama.
 
 ## Status worklist
 

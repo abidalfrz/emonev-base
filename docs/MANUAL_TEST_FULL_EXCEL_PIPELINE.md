@@ -4,6 +4,20 @@ Dokumen ini menguji alur nyata dari workbook Admin sampai laporan berstatus
 `VERIFIED`. Gunakan satu workbook baru untuk setiap skenario agar hasil mudah
 dilacak.
 
+## 0. Prasyarat state pengujian lokal
+
+Jalankan pipeline dari state bersih agar Monitoring Item dari pengujian sebelumnya
+tidak masih berstatus `SUBMITTED`, `IN_REVIEW`, atau `VERIFIED`.
+
+1. Hentikan proses backend.
+2. Dari root repository, hapus `apps/backend/data/emonev.db` beserta file
+   `apps/backend/data/emonev.db-wal` dan `apps/backend/data/emonev.db-shm` bila ada.
+3. Jalankan backend kembali. Seed development akan dibuat ulang.
+
+`DATABASE_PATH=./data/emonev.db` dihitung relatif terhadap working directory
+backend. Karena backend dijalankan dari `apps/backend`, menghapus
+`./data/emonev.db` di root repository tidak mereset database yang aktif.
+
 ## 1. Persiapan
 
 1. Jalankan backend dari `apps/backend` dan frontend dari `apps/frontend` sesuai konfigurasi lokal proyek.

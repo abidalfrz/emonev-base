@@ -4,7 +4,8 @@ import type { MonitoringRepository } from "./monitoring-repository";
 interface ApiRealization { version: number; performanceActual: string; financialActual: number; notes: string; cause: string; followUpPlan: string; }
 interface ApiBudgetVersion { versionNumber: number; amount: number; }
 interface ApiTarget { value: string; }
-interface ApiMonitoringItem { id: string; submissionId: string; organizationId: string; programCode: string; activityCode: string; subactivityCode: string; indicatorCode: string; fiscalYearId: string; periodId: string; status: MonitoringItem["status"]; budgetVersion: ApiBudgetVersion; realization: ApiRealization; packages: ProcurementPackage[]; evidences?: EvidenceFile[]; operationalVersion?: number; allowedActions: MonitoringItem["allowedActions"]; }
+interface ApiProcurementPackage extends Omit<ProcurementPackage, "offers"> { offers?: ProcurementPackage["offers"] | null; }
+interface ApiMonitoringItem { id: string; submissionId: string; organizationId: string; programCode: string; activityCode: string; subactivityCode: string; indicatorCode: string; fiscalYearId: string; periodId: string; status: MonitoringItem["status"]; budgetVersion: ApiBudgetVersion; realization: ApiRealization; packages?: ApiProcurementPackage[] | null; evidences?: EvidenceFile[] | null; operationalVersion?: number; allowedActions: MonitoringItem["allowedActions"]; }
 interface ApiMonitoringEnvelope { item: ApiMonitoringItem; target?: ApiTarget | null; remainingBudget: number; }
 
 export class HttpMonitoringRepository implements MonitoringRepository {
@@ -29,7 +30,7 @@ export class HttpMonitoringRepository implements MonitoringRepository {
       indicator: item.indicatorCode, unit: "%", performanceDirection: "HIGHER_IS_BETTER", target,
       targetAvailable: target !== null && Number.isFinite(target), actual: performance, periodicActual: performance, budget: item.budgetVersion.amount,
       budgetVersion: item.budgetVersion.versionNumber, budgetRealization: financial, remainingBudget,
-      packages: item.packages ?? [], financialTarget: null, status: item.status, allowedActions: item.allowedActions,
+      packages: (item.packages ?? []).map((entry) => ({ ...entry, offers: entry.offers ?? [] })), financialTarget: null, status: item.status, allowedActions: item.allowedActions,
       severity: "ON_TRACK", narrative: item.realization.notes ?? "", cause: item.realization.cause ?? "",
       followUp: item.realization.followUpPlan ?? "", evidences: item.evidences ?? [], operationalVersion: item.operationalVersion, revisionNumber: 0,
       version: item.realization.version, updatedAt: new Date().toISOString(), history: [],

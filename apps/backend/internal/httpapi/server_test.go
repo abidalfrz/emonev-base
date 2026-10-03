@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -554,6 +555,91 @@ func TestPublishedChecklistIsConfirmedByScopedSatkerAndGatesSubmit(t *testing.T)
 	}
 }
 
+func TestUnchangedDraftSavePreservesChecklistConfirmation(t *testing.T) {
+	memory := store.NewMemory()
+	monitoring := memory.Monitoring["monitor-health"]
+	memory.Targets["target-health-q2"] = domain.Target{ID: "target-health-q2", OrganizationID: "org-health", IndicatorID: "ind-01", IndicatorCode: "IK-001", FiscalYearID: "fy-2026", TargetHorizon: "PERIOD", PeriodID: "period-q2", Dimension: "PERFORMANCE", ValueType: "PERIODIC", Value: "80", Status: "ACTIVE", Version: 1}
+	memory.Checklists["checklist-published"] = domain.Checklist{ID: "checklist-published", Code: "CHK-IDEMPOTENT", Title: "Checklist idempotent", OrganizationID: "org-health", FiscalYearID: "fy-2026", PeriodID: "period-q2", Status: "PUBLISHED", Version: 1, Items: []domain.ChecklistItem{{ID: "item-published", MonitoringItemID: monitoring.ID, Required: true, RequirePerformance: true}}}
+	key := confirmationKey("checklist-published", "item-published")
+	memory.ChecklistConfirmations[key] = domain.ChecklistConfirmation{
+		ChecklistID:        "checklist-published",
+		ChecklistItemID:    "item-published",
+		MonitoringItemID:   monitoring.ID,
+		OrganizationID:     monitoring.OrganizationID,
+		Confirmed:          true,
+		OperationalVersion: monitoring.OperationalVersion,
+		Version:            1,
+	}
+	versionBefore := monitoring.Realization.Version
+	operationalVersionBefore := monitoring.OperationalVersion
+	auditCountBefore := len(memory.Audit)
+
+	ts := httptest.NewServer(New(memory))
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	login(t, client, ts.URL, "satker@emonev.local")
+	doJSONStatus(t, client, http.MethodPut, ts.URL+"/api/v1/monitoring-items/monitor-health/realization-draft", map[string]any{
+		"version":           versionBefore,
+		"financialActual":   monitoring.Realization.Financial,
+		"performanceActual": monitoring.Realization.Performance,
+		"notes":             monitoring.Realization.Notes,
+		"cause":             monitoring.Realization.Cause,
+		"followUpPlan":      monitoring.Realization.FollowUpPlan,
+	}, http.StatusOK)
+
+	updated := memory.Monitoring[monitoring.ID]
+	if updated.Realization.Version != versionBefore || updated.OperationalVersion != operationalVersionBefore {
+		t.Fatalf("save tanpa perubahan menaikkan versi: realization=%d operational=%d", updated.Realization.Version, updated.OperationalVersion)
+	}
+	if _, ok := memory.ChecklistConfirmations[key]; !ok {
+		t.Fatal("konfirmasi checklist terhapus oleh save tanpa perubahan")
+	}
+	if len(memory.Audit) != auditCountBefore {
+		t.Fatalf("save tanpa perubahan menambah audit: sebelum=%d sesudah=%d", auditCountBefore, len(memory.Audit))
+	}
+	postJSONStatus(t, client, ts.URL+"/api/v1/submissions/"+monitoring.SubmissionID+"/submit", nil, http.StatusOK)
+}
+
+func TestSubmissionExplainsMissingChecklistEvidence(t *testing.T) {
+	memory := store.NewMemory()
+	memory.Targets["target-health-q2"] = domain.Target{ID: "target-health-q2", OrganizationID: "org-health", IndicatorID: "ind-01", IndicatorCode: "IK-001", FiscalYearID: "fy-2026", TargetHorizon: "PERIOD", PeriodID: "period-q2", Dimension: "PERFORMANCE", ValueType: "PERIODIC", Value: "80", Status: "ACTIVE", Version: 1}
+	memory.Checklists["checklist-published"] = domain.Checklist{ID: "checklist-published", Code: "CHK-EVIDENCE", Title: "Checklist bukti", OrganizationID: "org-health", FiscalYearID: "fy-2026", PeriodID: "period-q2", Status: "PUBLISHED", Version: 1, Items: []domain.ChecklistItem{{ID: "item-published", MonitoringItemID: "monitor-health", Required: true, RequireEvidence: true}}}
+	monitoring := memory.Monitoring["monitor-health"]
+	monitoring.Evidences = nil
+	memory.Monitoring[monitoring.ID] = monitoring
+
+	ts := httptest.NewServer(New(memory))
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	login(t, client, ts.URL, "satker@emonev.local")
+	response, err := client.Post(ts.URL+"/api/v1/submissions/"+monitoring.SubmissionID+"/submit", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status=%d", response.StatusCode)
+	}
+	var result struct {
+		Error struct {
+			Code    string   `json:"code"`
+			Message string   `json:"message"`
+			Details []string `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Error.Code != "CHECKLIST_NOT_CONFIRMED" || !strings.Contains(result.Error.Message, "Bukti dukung belum tersedia") {
+		t.Fatalf("error tidak menjelaskan bukti yang hilang: %+v", result.Error)
+	}
+	if len(result.Error.Details) != 1 || result.Error.Details[0] != "Bukti dukung belum tersedia" {
+		t.Fatalf("details=%v", result.Error.Details)
+	}
+}
+
 func TestSubmissionRequiresMatchingTargetBaseline(t *testing.T) {
 	memory := store.NewMemory()
 	ts := httptest.NewServer(New(memory))
@@ -644,6 +730,71 @@ func TestSatkerCanRecoverMissingConfirmationAfterSubmission(t *testing.T) {
 	}
 }
 
+func TestPackageUsesActiveBudgetAndRejectsNonEditableStatus(t *testing.T) {
+	memory := store.NewMemory()
+	ts := httptest.NewServer(New(memory))
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	login(t, client, ts.URL, "satker@emonev.local")
+
+	// Sisa Pagu setelah Realisasi adalah 2,25 miliar, tetapi HPS adalah kontrol
+	// terhadap Pagu aktif dan tidak boleh dikurangi lagi dengan Realisasi.
+	postJSONStatus(t, client, ts.URL+"/api/v1/monitoring-items/monitor-health/packages", map[string]any{
+		"code": "PKG-ACTIVE-BUDGET", "name": "Paket sesuai Pagu aktif", "hps": 2_500_000_000,
+	}, http.StatusCreated)
+	postJSONStatus(t, client, ts.URL+"/api/v1/monitoring-items/monitor-health/packages", map[string]any{
+		"code": "PKG-ZERO", "name": "Paket tanpa HPS", "hps": 0,
+	}, http.StatusUnprocessableEntity)
+
+	monitoring := memory.Monitoring["monitor-health"]
+	monitoring.Status = "VERIFIED"
+	monitoring.Realization.Status = "VERIFIED"
+	memory.Monitoring[monitoring.ID] = monitoring
+	postJSONStatus(t, client, ts.URL+"/api/v1/monitoring-items/monitor-health/packages", map[string]any{
+		"code": "PKG-LOCKED", "name": "Paket terkunci", "hps": 100_000_000,
+	}, http.StatusConflict)
+	postJSONStatus(t, client, ts.URL+"/api/v1/monitoring-items/monitor-health/packages/"+monitoring.Packages[0].ID+"/offers", map[string]any{
+		"code": "OFF-LOCKED", "vendor": "Penyedia", "amount": 90_000_000, "selected": true,
+	}, http.StatusConflict)
+}
+
+func TestSubmissionExplainsStaleChecklistConfirmation(t *testing.T) {
+	memory := store.NewMemory()
+	memory.Targets["target-health-q2"] = domain.Target{ID: "target-health-q2", OrganizationID: "org-health", IndicatorID: "ind-01", IndicatorCode: "IK-001", FiscalYearID: "fy-2026", TargetHorizon: "PERIOD", PeriodID: "period-q2", Dimension: "PERFORMANCE", ValueType: "PERIODIC", Value: "80", Status: "ACTIVE", Version: 1}
+	memory.Checklists["checklist-published"] = domain.Checklist{ID: "checklist-published", Code: "CHK-STALE", Title: "Checklist stale", OrganizationID: "org-health", FiscalYearID: "fy-2026", PeriodID: "period-q2", Status: "PUBLISHED", Version: 1, Items: []domain.ChecklistItem{{ID: "item-published", MonitoringItemID: "monitor-health", Required: true, RequirePerformance: true}}}
+	monitoring := memory.Monitoring["monitor-health"]
+	memory.ChecklistConfirmations["checklist-published:item-published"] = domain.ChecklistConfirmation{ChecklistID: "checklist-published", ChecklistItemID: "item-published", MonitoringItemID: monitoring.ID, OrganizationID: monitoring.OrganizationID, Confirmed: true, OperationalVersion: monitoring.OperationalVersion, Version: 1}
+	monitoring.OperationalVersion++
+	memory.Monitoring[monitoring.ID] = monitoring
+
+	ts := httptest.NewServer(New(memory))
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	login(t, client, ts.URL, "satker@emonev.local")
+	response, err := client.Post(ts.URL+"/api/v1/submissions/"+monitoring.SubmissionID+"/submit", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status=%d", response.StatusCode)
+	}
+	var result struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Error.Code != "CHECKLIST_NOT_CONFIRMED" || !strings.Contains(result.Error.Message, "konfirmasi ulang") {
+		t.Fatalf("error tidak menjelaskan pemulihan: %+v", result.Error)
+	}
+}
+
 func TestPimpinanCanReadSubmittedMonitoringItem(t *testing.T) {
 	memory := store.NewMemory()
 	monitoring := memory.Monitoring["monitor-health"]
@@ -712,5 +863,17 @@ func TestChecklistReadinessRequiresPersistedEvidence(t *testing.T) {
 	readiness, unmet = checklistReadiness(checklistItem, monitoring, domain.ChecklistConfirmation{}, false)
 	if readiness != "READY_TO_CONFIRM" || unmet == nil || len(unmet) != 0 {
 		t.Fatalf("readiness=%s unmet=%v", readiness, unmet)
+	}
+}
+
+func TestMonitoringRuntimeViewNormalizesNilCollections(t *testing.T) {
+	memory := store.NewMemory()
+	monitoring := memory.Monitoring["monitor-health"]
+	monitoring.Packages = []domain.ProcurementPackage{{ID: "package-1", MonitoringItemID: monitoring.ID, Code: "PKG-1", Name: "Paket tanpa penawaran", HPS: 1_000_000}}
+	monitoring.Evidences = nil
+	view := (&Server{store: memory}).monitoringRuntimeView(monitoring)
+	normalized := view["item"].(domain.MonitoringItem)
+	if normalized.Packages == nil || normalized.Packages[0].Offers == nil || normalized.Evidences == nil {
+		t.Fatalf("koleksi API belum dinormalisasi: %+v", normalized)
 	}
 }

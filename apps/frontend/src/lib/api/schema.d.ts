@@ -2546,6 +2546,22 @@ export interface components {
             cause?: string | null;
             followUpPlan?: string | null;
         };
+        ProcurementPackageCreateRequest: {
+            code: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description HPS harus positif dan tidak boleh melebihi Pagu aktif Monitoring Item.
+             */
+            hps: number;
+        };
+        ProcurementOfferCreateRequest: {
+            code: string;
+            vendor: string;
+            /** Format: int64 */
+            amount: number;
+            selected: boolean;
+        };
         RealizationResponse: {
             data: components["schemas"]["Realization"];
             meta: components["schemas"]["RequestMeta"];
@@ -6492,9 +6508,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ProcurementPackageCreateRequest"];
             };
         };
         responses: {
@@ -6505,6 +6519,8 @@ export interface operations {
                 };
                 content?: never;
             };
+            409: components["responses"]["WorkflowConflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     uploadMonitoringEvidence: {
@@ -6576,9 +6592,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ProcurementOfferCreateRequest"];
             };
         };
         responses: {
@@ -6589,6 +6603,8 @@ export interface operations {
                 };
                 content?: never;
             };
+            409: components["responses"]["WorkflowConflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     previewBudgetTransfer: {

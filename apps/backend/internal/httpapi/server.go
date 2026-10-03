@@ -640,6 +640,7 @@ func (s *Server) ownerImport(w http.ResponseWriter, r *http.Request, role domain
 			}
 			monitoring := cloneMonitoring(s.store.Monitoring)
 			checklists := cloneChecklists(s.store.Checklists)
+			changedMonitoringIDs := map[string]struct{}{}
 			hasAssignment := false
 			for _, organizationID := range owner.OrganizationScopeIDs {
 				key := "SATKER:" + organizationID
@@ -650,9 +651,18 @@ func (s *Server) ownerImport(w http.ResponseWriter, r *http.Request, role domain
 				if job.Approvals[key] == "COMPLETED" {
 					continue
 				}
-				if err := commitOperationalRows(job.Rows, organizationID, checklists, monitoring); err != nil {
+				changed, err := commitOperationalRows(job.Rows, organizationID, checklists, monitoring)
+				if err != nil {
 					commitErr = err
 					return
+				}
+				for monitoringID := range changed {
+					current := s.store.Monitoring[monitoringID]
+					if current.Status != "DRAFT" && current.Status != "REVISION_REQUESTED" {
+						commitErr = fmt.Errorf("Monitoring Item %s berstatus %s dan tidak dapat ditimpa melalui import", monitoringID, current.Status)
+						return
+					}
+					changedMonitoringIDs[monitoringID] = struct{}{}
 				}
 				job.Approvals[key] = "COMPLETED"
 			}
@@ -661,6 +671,9 @@ func (s *Server) ownerImport(w http.ResponseWriter, r *http.Request, role domain
 				return
 			}
 			s.store.Monitoring, s.store.Checklists = monitoring, checklists
+			for monitoringID := range changedMonitoringIDs {
+				s.invalidateChecklistConfirmationsLocked(monitoringID, actor)
+			}
 		}
 		refreshImportProgress(&job)
 		s.store.Imports[id] = job
@@ -1046,6 +1059,9 @@ func checklistReadiness(item domain.ChecklistItem, monitoring domain.MonitoringI
 	if hasConfirmation && confirmation.Confirmed && confirmation.OperationalVersion == monitoring.OperationalVersion {
 		return "CONFIRMED", []string{}
 	}
+	if hasConfirmation && confirmation.Confirmed {
+		return "READY_TO_CONFIRM", []string{"Data operasional berubah setelah konfirmasi. Konfirmasi ulang checklist."}
+	}
 	return "READY_TO_CONFIRM", []string{}
 }
 
@@ -1203,6 +1219,17 @@ func (s *Server) listMonitoring(w http.ResponseWriter, r *http.Request, role dom
 }
 
 func (s *Server) monitoringRuntimeView(item domain.MonitoringItem) map[string]any {
+	if item.Packages == nil {
+		item.Packages = []domain.ProcurementPackage{}
+	}
+	for i := range item.Packages {
+		if item.Packages[i].Offers == nil {
+			item.Packages[i].Offers = []domain.Offer{}
+		}
+	}
+	if item.Evidences == nil {
+		item.Evidences = []domain.Evidence{}
+	}
 	organizationName, organizationCode := item.OrganizationID, ""
 	if organization, ok := s.store.Organizations[item.OrganizationID]; ok {
 		organizationName, organizationCode = organization.Name, organization.Code
@@ -1325,6 +1352,17 @@ func (s *Server) saveDraft(w http.ResponseWriter, r *http.Request, role domain.R
 		s.fail(w, 422, "VALIDATION_FAILED", err.Error(), nil)
 		return
 	}
+	if item.Realization.Financial == in.FinancialActual &&
+		item.Realization.Performance == in.PerformanceActual &&
+		item.Realization.Notes == in.Notes &&
+		item.Realization.Cause == in.Cause &&
+		item.Realization.FollowUpPlan == in.FollowUpPlan {
+		// An unchanged save must not invalidate a checklist confirmation. This
+		// also makes retries safe when a client cannot tell whether the first
+		// request completed.
+		s.ok(w, item)
+		return
+	}
 	item.Realization.Financial = in.FinancialActual
 	item.Realization.Performance = in.PerformanceActual
 	item.Realization.Notes = in.Notes
@@ -1349,17 +1387,23 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request, role domain.Ro
 		s.forbidden(w)
 		return
 	}
-	var p domain.ProcurementPackage
-	if json.NewDecoder(r.Body).Decode(&p) != nil || p.Code == "" {
-		s.fail(w, 422, "VALIDATION_FAILED", "Paket tidak valid.", nil)
+	if item.Status != "DRAFT" && item.Status != "REVISION_REQUESTED" {
+		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Paket dan HPS hanya dapat diubah saat laporan berstatus Draft atau Revision Requested.", nil)
 		return
 	}
+	var p domain.ProcurementPackage
+	if json.NewDecoder(r.Body).Decode(&p) != nil || strings.TrimSpace(p.Code) == "" || strings.TrimSpace(p.Name) == "" {
+		s.fail(w, 422, "VALIDATION_FAILED", "Kode paket, nama pekerjaan, dan HPS wajib diisi.", nil)
+		return
+	}
+	p.Code, p.Name = strings.TrimSpace(p.Code), strings.TrimSpace(p.Name)
 	if err := domain.ValidatePackage(item, p.HPS); err != nil {
 		s.fail(w, 422, "VALIDATION_FAILED", err.Error(), nil)
 		return
 	}
 	p.ID = store.ID("package")
 	p.MonitoringItemID = item.ID
+	p.Offers = []domain.Offer{}
 	p.Version = 1
 	item.Packages = append(item.Packages, p)
 	item.OperationalVersion++
@@ -1376,6 +1420,10 @@ func (s *Server) offers(w http.ResponseWriter, r *http.Request, role domain.Role
 		s.forbidden(w)
 		return
 	}
+	if item.Status != "DRAFT" && item.Status != "REVISION_REQUESTED" {
+		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Penawaran hanya dapat diubah saat laporan berstatus Draft atau Revision Requested.", nil)
+		return
+	}
 	idx := -1
 	for i := range item.Packages {
 		if item.Packages[i].ID == packageID {
@@ -1387,10 +1435,11 @@ func (s *Server) offers(w http.ResponseWriter, r *http.Request, role domain.Role
 		return
 	}
 	var o domain.Offer
-	if json.NewDecoder(r.Body).Decode(&o) != nil || o.Amount < 0 {
-		s.fail(w, 422, "VALIDATION_FAILED", "Penawaran tidak valid.", nil)
+	if json.NewDecoder(r.Body).Decode(&o) != nil || strings.TrimSpace(o.Code) == "" || strings.TrimSpace(o.Vendor) == "" || o.Amount < 0 {
+		s.fail(w, 422, "VALIDATION_FAILED", "Kode penawaran, nama penyedia, dan nilai penawaran wajib diisi.", nil)
 		return
 	}
+	o.Code, o.Vendor = strings.TrimSpace(o.Code), strings.TrimSpace(o.Vendor)
 	o.ID = store.ID("offer")
 	if o.Amount > item.Packages[idx].HPS {
 		o.Warning = "Penawaran melebihi HPS"
@@ -1617,7 +1666,15 @@ func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role d
 				confirmation, ok := s.store.ChecklistConfirmations[confirmationKey(checklist.ID, checklistItem.ID)]
 				readiness, unmet := checklistReadiness(checklistItem, item, confirmation, ok)
 				if readiness != "CONFIRMED" {
-					s.fail(w, 422, "CHECKLIST_NOT_CONFIRMED", "Konfirmasi checklist wajib diselesaikan sebelum mengirim laporan.", unmet)
+					if ok && confirmation.Confirmed && confirmation.OperationalVersion != item.OperationalVersion {
+						s.fail(w, 422, "CHECKLIST_NOT_CONFIRMED", "Data operasional berubah setelah checklist dikonfirmasi. Buka Checklist Saya dan konfirmasi ulang sebelum mengirim laporan.", []string{"Konfirmasi checklist sudah kedaluwarsa"})
+						return
+					}
+					if readiness == "BLOCKED" && len(unmet) > 0 {
+						s.fail(w, 422, "CHECKLIST_NOT_CONFIRMED", "Checklist belum lengkap: "+strings.Join(unmet, "; ")+". Lengkapi data tersebut lalu konfirmasi checklist sebelum mengirim laporan.", unmet)
+						return
+					}
+					s.fail(w, 422, "CHECKLIST_NOT_CONFIRMED", "Data checklist sudah lengkap, tetapi belum dikonfirmasi. Buka Checklist Saya dan pilih Konfirmasi selesai sebelum mengirim laporan.", unmet)
 					return
 				}
 			}

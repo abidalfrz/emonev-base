@@ -75,10 +75,17 @@ export function isFollowUpRequired(severity: Severity) {
   return severity === "CRITICAL";
 }
 
-export function getCompletenessChecks(item: MonitoringItem): CompletenessCheck[] {
+export interface ChecklistRequirements {
+  requireHps?: boolean;
+  requireOffers?: boolean;
+  requireEvidence?: boolean;
+}
+
+export function getCompletenessChecks(item: MonitoringItem, requirements?: ChecklistRequirements): CompletenessCheck[] {
   const severity = getEffectiveSeverity(item);
   const causeRequired = isCauseRequired(severity);
   const followUpRequired = isFollowUpRequired(severity);
+  const packages = item.packages ?? [];
   return [
     { key: "target", label: "Target tersedia", complete: item.targetAvailable && item.target !== null, required: true },
     { key: "periodic", label: "Realisasi periodik terisi", complete: Number.isFinite(item.periodicActual), fieldHref: "#periodicActual", required: true },
@@ -87,12 +94,14 @@ export function getCompletenessChecks(item: MonitoringItem): CompletenessCheck[]
     { key: "notes", label: "Narasi capaian minimal 20 karakter", complete: item.narrative.trim().length >= 20, fieldHref: "#narrative", required: true },
     { key: "cause", label: "Penyebab deviasi dijelaskan", complete: !causeRequired || item.cause.trim().length >= 10, fieldHref: "#cause", required: causeRequired },
     { key: "followUp", label: "Tindak lanjut deviasi dijelaskan", complete: !followUpRequired || item.followUp.trim().length >= 10, fieldHref: "#followUp", required: followUpRequired },
-    { key: "evidence", label: "Bukti dukung tersedia", complete: item.evidences.some((file) => file.status === "UPLOADED"), required: false },
+    ...(requirements?.requireHps ? [{ key: "hps", label: "HPS tersedia", complete: packages.some((entry) => entry.hps > 0), required: true }] : []),
+    ...(requirements?.requireOffers ? [{ key: "offers", label: "Penawaran terpilih tersedia", complete: packages.some((entry) => (entry.offers ?? []).some((offer) => offer.selected)), required: true }] : []),
+    { key: "evidence", label: "Bukti dukung tersedia", complete: item.evidences.some((file) => file.status === "UPLOADED"), required: requirements?.requireEvidence ?? false },
   ];
 }
 
-export function getCompleteness(item: MonitoringItem) {
-  const required = getCompletenessChecks(item).filter((check) => check.required);
+export function getCompleteness(item: MonitoringItem, requirements?: ChecklistRequirements) {
+  const required = getCompletenessChecks(item, requirements).filter((check) => check.required);
   const completed = required.filter((check) => check.complete).length;
   return required.length === 0 ? null : Math.round((completed / required.length) * 100);
 }

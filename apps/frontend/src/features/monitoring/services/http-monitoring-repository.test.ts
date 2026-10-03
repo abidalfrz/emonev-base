@@ -67,4 +67,21 @@ describe("HttpMonitoringRepository", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/v1/monitoring-items/monitor-import");
     expect(item).toEqual(expect.objectContaining({ target: 80, targetAvailable: true }));
   });
+
+  it("menormalkan packages dan offers null dari API menjadi array kosong", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      data: {
+        ...detailEnvelope,
+        item: {
+          ...apiItem,
+          packages: [{ id: "package-1", monitoringItemId: "monitor-import", code: "PKG-1", name: "Paket tanpa penawaran", hps: 1_000_000, offers: null, version: 1 }],
+        },
+      },
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+    const item = await new HttpMonitoringRepository("/api/v1").get("monitor-import");
+
+    expect(item.packages).toHaveLength(1);
+    expect(item.packages?.[0]?.offers).toEqual([]);
+  });
 });

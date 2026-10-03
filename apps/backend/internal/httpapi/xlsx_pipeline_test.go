@@ -384,6 +384,30 @@ func TestManualFullExcelPipelineNegativeValidations(t *testing.T) {
 			t.Fatalf("approval kedua mengubah data: pertama=%+v kedua=%+v", first, second)
 		}
 	})
+
+	t.Run("import tidak menimpa Monitoring Item terverifikasi", func(t *testing.T) {
+		memory, server, client, job, _, monitoring := prepareManualPipelineUntilSatker(t, "NEG-VERIFIED", nil)
+		monitoring.Status = "VERIFIED"
+		monitoring.Realization.Status = "VERIFIED"
+		memory.Monitoring[monitoring.ID] = monitoring
+		before := memory.Monitoring[monitoring.ID]
+		postJSONStatus(t, client, server.URL+"/api/v1/satker/imports/"+job.ID+"/approve", map[string]string{"previewVersion": job.PreviewVersion}, http.StatusConflict)
+		after := memory.Monitoring[monitoring.ID]
+		if after.OperationalVersion != before.OperationalVersion || len(after.Packages) != len(before.Packages) || after.Realization.Version != before.Realization.Version || after.Status != "VERIFIED" {
+			t.Fatalf("import mengubah data terverifikasi: sebelum=%+v sesudah=%+v", before, after)
+		}
+	})
+
+	t.Run("perubahan import membatalkan konfirmasi lama", func(t *testing.T) {
+		memory, server, client, job, checklist, monitoring := prepareManualPipelineUntilSatker(t, "INVALIDATE", nil)
+		key := confirmationKey(checklist.ID, checklist.Items[0].ID)
+		memory.ChecklistConfirmations[key] = domain.ChecklistConfirmation{ChecklistID: checklist.ID, ChecklistItemID: checklist.Items[0].ID, MonitoringItemID: monitoring.ID, OrganizationID: monitoring.OrganizationID, Confirmed: true, OperationalVersion: monitoring.OperationalVersion, Version: 1}
+		postJSONStatus(t, client, server.URL+"/api/v1/satker/imports/"+job.ID+"/approve", map[string]string{"previewVersion": job.PreviewVersion}, http.StatusOK)
+		if _, exists := memory.ChecklistConfirmations[key]; exists {
+			t.Fatal("konfirmasi lama tidak dibatalkan setelah data operasional berubah")
+		}
+		assertAuditContains(t, memory.Audit, "CHECKLIST_ITEM_CONFIRMATION_INVALIDATED", "Data operasional berubah")
+	})
 }
 
 func TestPlanningOnlyWorkbookDoesNotCreateContradictorySatkerStage(t *testing.T) {
@@ -440,6 +464,38 @@ func TestPlanningOnlyWorkbookDoesNotCreateContradictorySatkerStage(t *testing.T)
 		if candidate.ID == job.ID {
 			t.Fatal("planning-only job muncul pada antrean Satker")
 		}
+	}
+}
+
+func TestOperationalImportRowsAreIdempotentAcrossJobs(t *testing.T) {
+	monitoring := map[string]domain.MonitoringItem{
+		"monitor-1": {
+			ID: "monitor-1", OrganizationID: "org-health", Status: "DRAFT", OperationalVersion: 1,
+			BudgetVersion: domain.BudgetVersion{Amount: 3_000_000_000},
+			Realization:   domain.Realization{ID: "realization-1", MonitoringItemID: "monitor-1", Status: "DRAFT", Version: 1},
+		},
+	}
+	checklists := map[string]domain.Checklist{
+		"checklist-1": {ID: "checklist-1", Code: "CHK-IDEMPOTENT", OrganizationID: "org-health", Items: []domain.ChecklistItem{{ID: "item-1", Code: "ITEM-IDEMPOTENT", MonitoringItemID: "monitor-1"}}},
+	}
+	rows := []domain.ImportRow{
+		{Sheet: "Paket", RowNumber: 5, Valid: true, Values: map[string]string{"checklist_code": "CHK-IDEMPOTENT", "checklist_item_code": "ITEM-IDEMPOTENT", "package_code": "PKG-1", "package_name": "Paket satu", "hps_idr": "1000000000", "status": "ACTIVE"}},
+		{Sheet: "Penawaran", RowNumber: 5, Valid: true, Values: map[string]string{"package_code": "PKG-1", "offer_code": "OFF-1", "vendor_name": "PT Satu", "amount_idr": "900000000", "selected": "true", "status": "ACTIVE"}},
+		{Sheet: "Realisasi", RowNumber: 5, Valid: true, Values: map[string]string{"checklist_code": "CHK-IDEMPOTENT", "checklist_item_code": "ITEM-IDEMPOTENT", "realization_code": "REAL-1", "dimension": "PERFORMANCE", "actual_value": "75", "notes": "Capaian"}},
+		{Sheet: "Realisasi", RowNumber: 6, Valid: true, Values: map[string]string{"checklist_code": "CHK-IDEMPOTENT", "checklist_item_code": "ITEM-IDEMPOTENT", "realization_code": "REAL-1", "dimension": "FINANCIAL", "actual_value": "500000000", "notes": "Capaian"}},
+	}
+	changed, err := commitOperationalRows(rows, "org-health", checklists, monitoring)
+	if err != nil || len(changed) != 1 {
+		t.Fatalf("commit pertama gagal: changed=%v err=%v", changed, err)
+	}
+	first := monitoring["monitor-1"]
+	changed, err = commitOperationalRows(rows, "org-health", checklists, monitoring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := monitoring["monitor-1"]
+	if len(changed) != 0 || second.OperationalVersion != first.OperationalVersion || second.Realization.Version != first.Realization.Version || second.Packages[0].Version != first.Packages[0].Version {
+		t.Fatalf("import identik mengubah versi: changed=%v first=%+v second=%+v", changed, first, second)
 	}
 }
 

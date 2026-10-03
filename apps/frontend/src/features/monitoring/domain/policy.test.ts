@@ -38,6 +38,17 @@ describe("Satker monitoring policy", () => {
     expect(getCompleteness(fixture("MON-2026-052"))).toBeLessThan(100);
   });
 
+  it("mengikuti HPS, penawaran, dan bukti yang diwajibkan checklist", () => {
+    const item = { ...fixture("MON-2026-058"), packages: [], evidences: [] };
+    const requirements = { requireHps: true, requireOffers: true, requireEvidence: true };
+    const checks = getCompletenessChecks(item, requirements);
+
+    expect(checks.find((check) => check.key === "hps")).toMatchObject({ required: true, complete: false });
+    expect(checks.find((check) => check.key === "offers")).toMatchObject({ required: true, complete: false });
+    expect(checks.find((check) => check.key === "evidence")).toMatchObject({ required: true, complete: false });
+    expect(getCompleteness(item, requirements)).toBeLessThan(100);
+  });
+
   it("mengubah severity menjadi On Track ketika aktual sama dengan target", () => {
     const item = { ...fixture("MON-2026-052"), actual: 65 };
     expect(getEffectiveSeverity(item)).toBe("ON_TRACK");

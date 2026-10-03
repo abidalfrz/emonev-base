@@ -21,11 +21,11 @@ func RemainingBudget(item MonitoringItem) int64 {
 }
 
 func ValidatePackage(item MonitoringItem, hps int64) error {
-	if hps < 0 {
-		return fmt.Errorf("%w: HPS tidak boleh negatif", ErrValidation)
+	if hps <= 0 {
+		return fmt.Errorf("%w: HPS harus lebih dari nol", ErrValidation)
 	}
-	if hps > RemainingBudget(item) {
-		return fmt.Errorf("%w: HPS melebihi sisa Pagu", ErrValidation)
+	if hps > item.BudgetVersion.Amount {
+		return fmt.Errorf("%w: HPS melebihi Pagu aktif", ErrValidation)
 	}
 	return nil
 }

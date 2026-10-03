@@ -7,11 +7,14 @@ func TestFinancialControls(t *testing.T) {
 	if got := RemainingBudget(item); got != 600 {
 		t.Fatalf("remaining = %d, want 600", got)
 	}
-	if err := ValidatePackage(item, 601); err == nil {
-		t.Fatal("HPS above remaining budget must fail")
+	if err := ValidatePackage(item, 601); err != nil {
+		t.Fatalf("HPS below active budget rejected: %v", err)
 	}
-	if err := ValidatePackage(item, 600); err != nil {
-		t.Fatalf("valid HPS rejected: %v", err)
+	if err := ValidatePackage(item, 1_001); err == nil {
+		t.Fatal("HPS above active budget must fail")
+	}
+	if err := ValidatePackage(item, 0); err == nil {
+		t.Fatal("zero HPS must fail")
 	}
 	if err := ValidateRealization(item, 1_001); err == nil {
 		t.Fatal("realization above budget must fail")

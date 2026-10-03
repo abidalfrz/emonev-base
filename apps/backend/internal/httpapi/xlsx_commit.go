@@ -145,7 +145,8 @@ func commitPlanningRows(rows []domain.ImportRow, organizations map[string]domain
 	return nil
 }
 
-func commitOperationalRows(rows []domain.ImportRow, organizationID string, checklists map[string]domain.Checklist, monitoring map[string]domain.MonitoringItem) error {
+func commitOperationalRows(rows []domain.ImportRow, organizationID string, checklists map[string]domain.Checklist, monitoring map[string]domain.MonitoringItem) (map[string]struct{}, error) {
+	changedMonitoringIDs := map[string]struct{}{}
 	for _, row := range rows {
 		if !row.Valid || row.Sheet != "Paket" {
 			continue
@@ -157,29 +158,39 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 		m := monitoring[item.MonitoringItemID]
 		hps, err := parseNonNegativeInt(row.Values["hps_idr"])
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if hps > m.BudgetVersion.Amount {
-			return fmt.Errorf("Paket %s: HPS melebihi Pagu aktif", row.Values["package_code"])
+		if err := domain.ValidatePackage(m, hps); err != nil {
+			return nil, fmt.Errorf("Paket %s: %w", row.Values["package_code"], err)
 		}
-		p := domain.ProcurementPackage{ID: row.Values["_record_id"], MonitoringItemID: m.ID, Code: row.Values["package_code"], Name: row.Values["package_name"], HPS: hps, Version: 1, Status: row.Values["status"]}
+		p := domain.ProcurementPackage{ID: row.Values["_record_id"], MonitoringItemID: m.ID, Code: row.Values["package_code"], Name: row.Values["package_name"], HPS: hps, Offers: []domain.Offer{}, Version: 1, Status: row.Values["status"]}
 		if p.ID == "" {
 			p.ID = store.ID("package")
 		}
 		found := false
+		changed := false
 		for i := range m.Packages {
 			if m.Packages[i].Code == p.Code {
-				p.ID, p.Offers, p.Version = m.Packages[i].ID, m.Packages[i].Offers, m.Packages[i].Version+1
-				m.Packages[i] = p
+				existing := m.Packages[i]
+				p.ID, p.Offers, p.Version = existing.ID, existing.Offers, existing.Version
+				if existing.Name != p.Name || existing.HPS != p.HPS || existing.Status != p.Status {
+					p.Version++
+					m.Packages[i] = p
+					changed = true
+				}
 				found = true
 				break
 			}
 		}
 		if !found {
 			m.Packages = append(m.Packages, p)
+			changed = true
 		}
-		m.OperationalVersion++
-		monitoring[m.ID] = m
+		if changed {
+			m.OperationalVersion++
+			monitoring[m.ID] = m
+			changedMonitoringIDs[m.ID] = struct{}{}
+		}
 	}
 	for _, row := range rows {
 		if !row.Valid || row.Sheet != "Penawaran" {
@@ -191,7 +202,7 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 		}
 		amount, err := parseNonNegativeInt(row.Values["amount_idr"])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		o := domain.Offer{ID: row.Values["_record_id"], Code: row.Values["offer_code"], Vendor: row.Values["vendor_name"], Amount: amount, Selected: boolValue(row.Values["selected"]), Status: row.Values["status"]}
 		if o.ID == "" {
@@ -203,24 +214,34 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 		if o.Selected {
 			for _, existing := range m.Packages[pi].Offers {
 				if existing.Selected && existing.Code != o.Code {
-					return fmt.Errorf("Paket %s memiliki lebih dari satu Penawaran terpilih", m.Packages[pi].Code)
+					return nil, fmt.Errorf("Paket %s memiliki lebih dari satu Penawaran terpilih", m.Packages[pi].Code)
 				}
 			}
 		}
 		found := false
+		changed := false
 		for i := range m.Packages[pi].Offers {
 			if m.Packages[pi].Offers[i].Code == o.Code {
-				o.ID = m.Packages[pi].Offers[i].ID
-				m.Packages[pi].Offers[i] = o
+				existing := m.Packages[pi].Offers[i]
+				o.ID = existing.ID
+				if existing.Vendor != o.Vendor || existing.Amount != o.Amount || existing.Selected != o.Selected || existing.Warning != o.Warning || existing.Status != o.Status {
+					m.Packages[pi].Offers[i] = o
+					changed = true
+				}
 				found = true
 				break
 			}
 		}
 		if !found {
 			m.Packages[pi].Offers = append(m.Packages[pi].Offers, o)
+			changed = true
 		}
-		m.OperationalVersion++
-		monitoring[m.ID] = *m
+		if changed {
+			m.Packages[pi].Version++
+			m.OperationalVersion++
+			monitoring[m.ID] = *m
+			changedMonitoringIDs[m.ID] = struct{}{}
+		}
 	}
 	for _, row := range rows {
 		if !row.Valid || row.Sheet != "Realisasi" {
@@ -235,13 +256,19 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 		if row.Values["dimension"] == "FINANCIAL" {
 			actual, err := parseNonNegativeInt(row.Values["actual_value"])
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if actual > m.BudgetVersion.Amount {
-				return fmt.Errorf("Realisasi %s melebihi Pagu aktif", row.Values["realization_code"])
+				return nil, fmt.Errorf("Realisasi %s melebihi Pagu aktif", row.Values["realization_code"])
+			}
+			if m.Realization.Financial == actual && m.Realization.Code == row.Values["realization_code"] && m.Realization.Notes == row.Values["notes"] && m.Realization.Cause == row.Values["cause"] && m.Realization.FollowUpPlan == row.Values["follow_up_plan"] {
+				continue
 			}
 			m.Realization.Financial = actual
 		} else {
+			if m.Realization.Performance == row.Values["actual_value"] && m.Realization.Code == row.Values["realization_code"] && m.Realization.Notes == row.Values["notes"] && m.Realization.Cause == row.Values["cause"] && m.Realization.FollowUpPlan == row.Values["follow_up_plan"] {
+				continue
+			}
 			m.Realization.Performance = row.Values["actual_value"]
 		}
 		m.Realization.Notes, m.Realization.Cause, m.Realization.FollowUpPlan = row.Values["notes"], row.Values["cause"], row.Values["follow_up_plan"]
@@ -249,6 +276,7 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 		m.Realization.Version++
 		m.OperationalVersion++
 		monitoring[m.ID] = m
+		changedMonitoringIDs[m.ID] = struct{}{}
 	}
 	for _, row := range rows {
 		if !row.Valid || row.Sheet != "Evidence_Meta" {
@@ -263,21 +291,30 @@ func commitOperationalRows(rows []domain.ImportRow, organizationID string, check
 			e.ID = store.ID("evidence")
 		}
 		found := false
+		changed := false
 		for i := range m.Evidences {
 			if m.Evidences[i].TargetType == e.TargetType && m.Evidences[i].TargetCode == e.TargetCode && m.Evidences[i].Name == e.Name {
-				e.ID = m.Evidences[i].ID
-				m.Evidences[i] = e
+				existing := m.Evidences[i]
+				e.ID, e.Size, e.Type, e.Status, e.StorageKey = existing.ID, existing.Size, existing.Type, existing.Status, existing.StorageKey
+				if existing.DocumentType != e.DocumentType || existing.Description != e.Description {
+					m.Evidences[i] = e
+					changed = true
+				}
 				found = true
 				break
 			}
 		}
 		if !found {
 			m.Evidences = append(m.Evidences, e)
+			changed = true
 		}
-		m.OperationalVersion++
-		monitoring[m.ID] = *m
+		if changed {
+			m.OperationalVersion++
+			monitoring[m.ID] = *m
+			changedMonitoringIDs[m.ID] = struct{}{}
+		}
 	}
-	return nil
+	return changedMonitoringIDs, nil
 }
 
 func masterByCodeForOrg(items map[string]domain.MasterRecord, kind, orgID, code string) *domain.MasterRecord {
