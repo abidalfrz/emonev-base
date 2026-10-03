@@ -88,3 +88,44 @@ func TestSQLiteRestoresAndPersistsLegacyImportApprovals(t *testing.T) {
 		t.Fatalf("approval hasil pemulihan tidak persisten: %#v", job.Approvals)
 	}
 }
+
+func TestSQLiteRepairsContradictoryPlanningOnlyImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "emonev.db")
+	first, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.WithLock(func() {
+		first.Imports["planning-only"] = domain.ImportJob{
+			ID:     "planning-only",
+			Status: "COMPLETED",
+			Approvals: map[string]string{
+				"ADMIN":             "COMPLETED",
+				"PIMPINAN":          "COMPLETED",
+				"SATKER:org-health": "COMPLETED",
+			},
+			Sections: []domain.ImportSection{
+				{Name: "Struktur", OwnerRole: domain.RoleAdmin, Status: "COMPLETED", TotalRows: 1},
+				{Name: "Target", OwnerRole: domain.RolePimpinan, Status: "COMPLETED", TotalRows: 1},
+				{Name: "Paket", OwnerRole: domain.RoleSatker, Status: "AWAITING_APPROVAL", TotalRows: 0},
+			},
+			Rows: []domain.ImportRow{{Sheet: "Target", Valid: true, Values: map[string]string{"organization_code": "OPD-001"}}},
+		}
+	})
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	job := second.Imports["planning-only"]
+	if _, exists := job.Approvals["SATKER:org-health"]; exists {
+		t.Fatalf("approval Satker palsu tetap tersimpan: %#v", job.Approvals)
+	}
+	if job.Status != "COMPLETED" || job.Sections[2].Status != "COMPLETED" {
+		t.Fatalf("status hasil repair tidak konsisten: %+v", job)
+	}
+}

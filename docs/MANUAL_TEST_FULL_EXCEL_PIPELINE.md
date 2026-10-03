@@ -99,6 +99,32 @@ Buat dua baris dengan referensi Checklist yang sama.
 Isi `notes` bila diperlukan. `cause` dan `follow_up_plan` boleh kosong untuk data
 uji ini. Biarkan `Evidence_Meta` kosong karena `require_evidence` diset `FALSE`.
 
+### Pemeriksaan wajib sebelum upload
+
+Pastikan workbook yang disimpan benar-benar mempunyai baris data berikut, bukan
+hanya header tabel:
+
+| Sheet | Minimum baris data untuk skenario penuh |
+|---|---:|
+| Target | 1 |
+| Checklist | 1 |
+| Checklist_Item | 1 |
+| Paket | 1 |
+| Penawaran | 1 |
+| Realisasi | 2 |
+
+Jika `Checklist` dan `Checklist_Item` kosong, workbook hanya memproses data
+perencanaan dan tidak membuat penugasan impor untuk Satker. Jika seluruh sheet
+operasional kosong, section Satker diperlakukan sebagai tidak memiliki data dan
+tidak boleh tampil sebagai tahap yang masih menunggu.
+
+Regression test yang mengunduh template resmi, mengisi seluruh baris di atas, dan
+menjalankan pipeline dapat dijalankan dari `apps/backend`:
+
+```bash
+go test ./internal/httpapi -run 'TestManualFullExcelPipeline|TestPlanningOnlyWorkbook' -count=1
+```
+
 ## 3. Admin — upload dan konfirmasi
 
 1. Login sebagai Admin dan buka `/admin/imports`.

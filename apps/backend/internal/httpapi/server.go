@@ -730,11 +730,19 @@ func (s *Server) listOwnerImports(w http.ResponseWriter, role domain.Role, actor
 }
 
 func refreshImportProgress(job *domain.ImportJob) {
-	allDone := true
+	allDone := job.Approvals["ADMIN"] == "COMPLETED" && job.Approvals["PIMPINAN"] == "COMPLETED"
 	for _, status := range job.Approvals {
 		if status != "COMPLETED" {
 			allDone = false
 			break
+		}
+	}
+	satkerApprovalsFound := false
+	satkerApprovalsComplete := true
+	for key, status := range job.Approvals {
+		if strings.HasPrefix(key, "SATKER:") {
+			satkerApprovalsFound = true
+			satkerApprovalsComplete = satkerApprovalsComplete && status == "COMPLETED"
 		}
 	}
 	for index := range job.Sections {
@@ -748,17 +756,11 @@ func refreshImportProgress(job *domain.ImportJob) {
 				job.Sections[index].Status = "COMPLETED"
 			}
 		case domain.RoleSatker:
-			complete, found := true, false
-			for key, status := range job.Approvals {
-				if strings.HasPrefix(key, "SATKER:") {
-					found = true
-					complete = complete && status == "COMPLETED"
-				}
-			}
-			if found && complete {
+			if (satkerApprovalsFound && satkerApprovalsComplete) || (!satkerApprovalsFound && job.Sections[index].TotalRows == 0) {
 				job.Sections[index].Status = "COMPLETED"
 			} else {
 				job.Sections[index].Status = "AWAITING_APPROVAL"
+				allDone = false
 			}
 		}
 	}
@@ -1568,6 +1570,36 @@ func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role d
 		s.fail(w, 409, "WORKFLOW_TRANSITION_NOT_ALLOWED", "Transisi workflow tidak diizinkan.", nil)
 		return
 	}
+	auditReason := ""
+	if action == "request-revision" || action == "reopen" {
+		var input struct {
+			Reason string `json:"reason"`
+		}
+		if json.NewDecoder(r.Body).Decode(&input) != nil {
+			s.fail(w, 422, "VALIDATION_FAILED", "Alasan revisi wajib diisi.", nil)
+			return
+		}
+		auditReason = strings.TrimSpace(input.Reason)
+		if auditReason == "" || len(auditReason) > 5000 {
+			s.fail(w, 422, "VALIDATION_FAILED", "Alasan revisi wajib diisi dan maksimal 5000 karakter.", nil)
+			return
+		}
+	}
+	if action == "verify" {
+		var input struct {
+			Confirmation bool   `json:"confirmation"`
+			Note         string `json:"note"`
+		}
+		if json.NewDecoder(r.Body).Decode(&input) != nil || !input.Confirmation {
+			s.fail(w, 422, "VALIDATION_FAILED", "Konfirmasi verifikasi wajib disetujui.", nil)
+			return
+		}
+		auditReason = strings.TrimSpace(input.Note)
+		if len(auditReason) > 5000 {
+			s.fail(w, 422, "VALIDATION_FAILED", "Catatan verifikasi maksimal 5000 karakter.", nil)
+			return
+		}
+	}
 	if action == "submit" || action == "resubmit" {
 		if monitoringTarget(s.store.Targets, item) == nil {
 			s.fail(w, 422, "TARGET_NOT_FOUND", "Target baseline belum tersedia untuk OPD, indikator, tahun, dan periode Monitoring Item ini.", nil)
@@ -1593,12 +1625,23 @@ func (s *Server) submissionAction(w http.ResponseWriter, r *http.Request, role d
 	}
 	item.Status = next
 	item.Realization.Status = next
+	if action == "request-revision" || action == "reopen" {
+		item.Realization.RevisionNumber++
+		item.Realization.Version++
+	}
+	auditAction := "SUBMISSION_" + next
+	if action == "start-review" {
+		auditAction = "SUBMISSION_REVIEW_STARTED"
+	}
+	if action == "reopen" {
+		auditAction = "SUBMISSION_REOPENED"
+	}
 	s.store.WithLock(func() {
 		s.store.Monitoring[item.ID] = item
 		if next == "REVISION_REQUESTED" {
 			s.invalidateChecklistConfirmationsLocked(item.ID, actor)
 		}
-		s.store.AddAudit(actor, "SUBMISSION_"+next, "Submission", item.SubmissionID, "")
+		s.store.AddAudit(actor, auditAction, "Submission", item.SubmissionID, auditReason)
 	})
 	s.ok(w, item)
 }

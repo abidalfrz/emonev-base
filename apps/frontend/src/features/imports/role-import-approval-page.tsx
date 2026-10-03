@@ -81,20 +81,23 @@ export function RoleImportApprovalPage({ role }: { role: ImportApprovalRole }) {
       {jobs.map((job) => {
         const relevant = job.sections?.filter((section) => section.ownerRole === role) ?? [];
         const pending = role === "PIMPINAN" ? job.approvals?.PIMPINAN === "PENDING" : Object.entries(job.approvals ?? {}).some(([key, value]) => key.startsWith("SATKER:") && value === "PENDING");
+        const stageRows = relevant.reduce((sum, section) => sum + section.totalRows, 0);
+        const stageComplete = relevant.length > 0 && relevant.every((section) => section.status === "COMPLETED");
+        const stageStatus = stageStatusLabel(role, pending, stageRows, stageComplete, job.status);
         return <article key={job.id} className="surface-card p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
             <div>
-              <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{job.fileName}</h2><span className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-semibold">{pending ? "Menunggu diproses" : job.status === "COMPLETED" ? "Selesai" : "Tahap ini selesai"}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{job.fileName}</h2><span className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-semibold">{stageStatus}</span></div>
               <p className="mt-1 text-xs text-muted-foreground">Diunggah {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(job.createdAt))}</p>
             </div>
             {pending && <button type="button" onClick={() => void approve(job)} disabled={submitting === job.id} className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60">{submitting === job.id && <SpinnerGap size={18} className="animate-spin" aria-hidden="true" />}{copy.button}</button>}
           </div>
           <dl className="mt-5 grid gap-3 sm:grid-cols-3">
-            <Metric label="Baris tahap ini" value={relevant.reduce((sum, section) => sum + section.totalRows, 0)} />
+            <Metric label="Baris tahap ini" value={stageRows} />
             <Metric label="Baris valid" value={relevant.reduce((sum, section) => sum + section.validRows, 0)} />
             <Metric label="Error" value={relevant.reduce((sum, section) => sum + section.errorRows, 0)} />
           </dl>
-          <div className="mt-4 flex flex-wrap gap-2">{relevant.map((section) => <span key={section.name} className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground">{section.name}: {section.status === "COMPLETED" ? "selesai" : "menunggu"}</span>)}</div>
+          <div className="mt-4 flex flex-wrap gap-2">{relevant.map((section) => <span key={section.name} className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground">{section.name}: {section.totalRows === 0 ? "tidak ada data" : section.status === "COMPLETED" ? "selesai" : "menunggu"}</span>)}</div>
         </article>;
       })}
     </div>}
@@ -103,4 +106,11 @@ export function RoleImportApprovalPage({ role }: { role: ImportApprovalRole }) {
 
 function Metric({ label, value }: { label: string; value: number }) {
   return <div className="rounded-lg border border-border p-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold tabular-nums">{value}</dd></div>;
+}
+
+function stageStatusLabel(role: ImportApprovalRole, pending: boolean, rows: number, complete: boolean, jobStatus: string) {
+  if (pending) return "Menunggu diproses";
+  if (rows === 0) return role === "SATKER" ? "Tidak ada data operasional" : "Tidak ada data perencanaan";
+  if (!complete) return "Status perlu diperbarui";
+  return jobStatus === "COMPLETED" ? "Selesai" : "Tahap ini selesai";
 }

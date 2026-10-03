@@ -7,8 +7,8 @@ import (
 )
 
 // NormalizeLegacyImportApprovals reconstructs approval markers that were not
-// persisted by older versions of the Excel import pipeline. Existing markers
-// are preserved, so partially migrated jobs are safe to normalize as well.
+// persisted by older versions of the Excel import pipeline and repairs stale
+// markers that conflict with the actual staged sections.
 func NormalizeLegacyImportApprovals(job *domain.ImportJob, organizations map[string]domain.Organization, checklists map[string]domain.Checklist) bool {
 	if job == nil || (job.Status != "AWAITING_APPROVAL" && job.Status != "COMPLETED") {
 		return false
@@ -38,25 +38,52 @@ func NormalizeLegacyImportApprovals(job *domain.ImportJob, organizations map[str
 		changed = true
 	}
 
-	hasSatkerApproval := false
-	for key := range approvals {
-		if strings.HasPrefix(key, "SATKER:") {
-			hasSatkerApproval = true
-			break
-		}
-	}
-	if approvals["PIMPINAN"] == "COMPLETED" && !hasSatkerApproval {
+	if approvals["PIMPINAN"] == "COMPLETED" {
+		organizationIDs := legacyImportOrganizationIDs(*job, organizations, checklists)
 		_, satkerComplete := importSectionsComplete(job.Sections, domain.RoleSatker)
 		status := "PENDING"
-		if satkerComplete || job.Status == "COMPLETED" {
+		if satkerComplete {
 			status = "COMPLETED"
 		}
-		for _, organizationID := range legacyImportOrganizationIDs(*job, organizations, checklists) {
+		for _, organizationID := range organizationIDs {
 			key := "SATKER:" + organizationID
-			if approvals[key] == "" {
+			if approvals[key] != status {
 				approvals[key] = status
 				changed = true
 			}
+		}
+		if len(organizationIDs) == 0 {
+			for key := range approvals {
+				if strings.HasPrefix(key, "SATKER:") {
+					delete(approvals, key)
+					changed = true
+				}
+			}
+			for index := range job.Sections {
+				section := &job.Sections[index]
+				if section.OwnerRole == domain.RoleSatker && section.TotalRows == 0 && section.Status != "COMPLETED" {
+					section.Status = "COMPLETED"
+					changed = true
+				}
+			}
+		}
+	}
+
+	if approvals["ADMIN"] == "COMPLETED" && approvals["PIMPINAN"] == "COMPLETED" {
+		pending := false
+		for _, status := range approvals {
+			pending = pending || status != "COMPLETED"
+		}
+		for _, section := range job.Sections {
+			pending = pending || section.Status == "AWAITING_APPROVAL"
+		}
+		nextStatus := "COMPLETED"
+		if pending {
+			nextStatus = "AWAITING_APPROVAL"
+		}
+		if job.Status != nextStatus {
+			job.Status = nextStatus
+			changed = true
 		}
 	}
 
@@ -110,8 +137,12 @@ func legacyImportOrganizationIDs(job domain.ImportJob, organizations map[string]
 		if !row.Valid {
 			continue
 		}
-		addOrganizationCode(row.Values["organization_code"])
-		addChecklistCode(row.Values["checklist_code"])
+		switch row.Sheet {
+		case "Checklist":
+			addOrganizationCode(row.Values["organization_code"])
+		case "Checklist_Item", "Paket", "Realisasi":
+			addChecklistCode(row.Values["checklist_code"])
+		}
 	}
 
 	result := make([]string, 0, len(ids))
